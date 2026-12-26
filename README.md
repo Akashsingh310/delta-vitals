@@ -31,7 +31,7 @@ python -m build --wheel
 ```
 
 ```python
-%pip install /Volumes/<catalog>/<schema>/<volume>/delta_vitals-0.6.0-py3-none-any.whl
+%pip install /Volumes/<catalog>/<schema>/<volume>/delta_vitals-0.7.0-py3-none-any.whl
 dbutils.library.restartPython()
 ```
 
@@ -73,11 +73,76 @@ delta-vitals scan --table main.sales.orders --history snapshots.json --fail-on a
 Exit codes: `0` success, `1` the scan failed or a table could not be read, `2` a table reached
 the `--fail-on` level.
 
+## What it reports
+
+Every table shows its size, file count, partitioning, liquid clustering, Z-order, last OPTIMIZE and
+last VACUUM. When the metadata supports it, the report also recommends:
+
+| Recommendation | When |
+|---|---|
+| Compact small files (OPTIMIZE) | Many files with a small average size |
+| Run VACUUM | Many replaced files are past the retention period |
+| Lengthen the VACUUM retention | It is set below 7 days |
+| Run OPTIMIZE on a clustered table | Many writes since the last OPTIMIZE |
+| Consider liquid clustering | Large table with no partitioning or clustering |
+| Review partitioning | Partitioned table under 1 TiB |
+| Batch small writes | Many small commits in 24 hours |
+| Review MERGE and deletion vectors | MERGE copies many unchanged rows |
+
+`diagnose()` also prints suggested SQL for many of these. It never runs it. Thresholds are starting
+points that you can change; see [health checks](docs/checks.md).
+
+Z-order, OPTIMIZE and VACUUM are read from the latest 100 commits. To look further back:
+
+```python
+from delta_vitals import Config, diagnose
+
+diagnose("main.sales.orders", config=Config(history_limit=1000))
+```
+
 ## AI explanations (optional)
 
 `diagnose("main.sales.orders", ai=True)` asks Databricks `ai_gen()` to explain the findings. Pass
 `endpoint="name"` to use your own serving endpoint. Only metrics and findings are sent, without
 row data or table and column names. Model charges may apply.
+
+## Test it
+
+Set up once, from a clone of this repository:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+Run the same checks as CI:
+
+```bash
+ruff check .
+mypy
+pytest -q
+python -m build
+```
+
+These need no Databricks connection. The two integration tests are skipped unless you point them at
+a real schema:
+
+```bash
+pip install -e ".[sql]"
+export DATABRICKS_SERVER_HOSTNAME=...
+export DATABRICKS_HTTP_PATH=...
+export DATABRICKS_TOKEN=...
+DELTA_VITALS_IT_SCHEMA=your_catalog.your_schema pytest tests/integration
+```
+
+With [uv](https://docs.astral.sh/uv/) you can test every supported Python version:
+
+```bash
+for v in 3.9 3.10 3.11 3.12; do
+  uv run --no-project --isolated --python $v --with-editable ".[dev]" python -m pytest -q
+done
+```
 
 ## How it works
 

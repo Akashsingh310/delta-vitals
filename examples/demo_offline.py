@@ -56,9 +56,12 @@ class DemoSpark:
                            "timestamp": NOW - timedelta(days=2),
                            "operationParameters": {"zOrderBy": '["customer_id"]'},
                            "operationMetrics": {k: str(v * MIB) for k, v in sizes.items()}}])
-        return Frame([{"operation": "MERGE", "timestamp": NOW - timedelta(hours=i),
-                       "operationMetrics": {"numTargetRowsCopied": "900000",
-                                            "numTargetRowsUpdated": "4000"}} for i in range(5)])
+        old = {"operation": "WRITE", "version": 1, "timestamp": NOW - timedelta(days=20),
+               "operationMetrics": {"numRemovedFiles": "1500", "numRemovedBytes": str(3 * GIB)}}
+        merges = [{"operation": "MERGE", "timestamp": NOW - timedelta(hours=i),
+                   "operationMetrics": {"numTargetRowsCopied": "900000",
+                                        "numTargetRowsUpdated": "4000"}} for i in range(5)]
+        return Frame(merges + [old])
 
 
 if __name__ == "__main__":

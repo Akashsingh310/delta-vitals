@@ -20,7 +20,7 @@ def _liquid(table):
 
 
 def _maintenance(table):
-    """Z-order and OPTIMIZE rows. Absence only covers the commits that were inspected."""
+    """Z-order, OPTIMIZE and VACUUM rows. Absence only covers the commits that were inspected."""
     if table.commits_inspected is None:
         missing = "unknown (table history not available)"
     else:
@@ -32,7 +32,8 @@ def _maintenance(table):
         optimize = table.last_optimize["timestamp"]
         if table.last_optimize["auto"]:
             optimize += " (auto compaction)"
-    return [("Z-order", zorder), ("Last OPTIMIZE", optimize)]
+    return [("Z-order", zorder), ("Last OPTIMIZE", optimize),
+            ("Last VACUUM", table.last_vacuum or missing)]
 
 
 def metrics(table):

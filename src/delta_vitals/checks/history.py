@@ -13,6 +13,7 @@ class Commit:
     metrics: Dict[str, float] = field(default_factory=dict)
     zorder_columns: List[str] = field(default_factory=list)
     auto: bool = False  # OPTIMIZE started by auto compaction
+    failed: bool = False
 
 
 def _number(value: Any) -> Optional[float]:
@@ -55,5 +56,6 @@ def parse_history(rows: List[Dict[str, Any]]) -> List[Commit]:
         commits.append(Commit(str(row.get("operation") or "").upper(), _time(row.get("timestamp")),
                               row.get("version"), metrics,
                               _columns(params.get("zOrderBy")),
-                              str(params.get("auto")).lower() == "true"))
+                              str(params.get("auto")).lower() == "true",
+                              str(params.get("status")).upper() == "FAILED"))
     return commits

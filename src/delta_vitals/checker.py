@@ -1,5 +1,6 @@
 """Public API."""
 import logging
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -35,6 +36,17 @@ def _liquid_clustering(detail: dict) -> str:
         return "enabled_no_keys"
     # Older runtimes return neither field, which is not the same as "no".
     return "unknown" if columns is None and features is None else "no"
+
+
+def _retention_days(value: Any) -> Optional[float]:
+    """Parse delta.deletedFileRetentionDuration; the Delta default is 7 days."""
+    if value is None:
+        return 7.0
+    match = re.fullmatch(r"(?:interval\s+)?'?(\d+(?:\.\d+)?)'?\s+(hour|day|week)s?",
+                         str(value).strip(), re.IGNORECASE)
+    if not match:
+        return None
+    return float(match[1]) * {"hour": 1 / 24, "day": 1, "week": 7}[match[2].lower()]
 
 
 class HealthChecker:
@@ -79,6 +91,8 @@ class HealthChecker:
             fmt = str(detail.get("format") or "unknown")
             if fmt.lower() != "delta":
                 raise _NotDelta(f"format is {fmt}, not Delta")
+            raw = detail.get("properties")
+            properties = {} if raw is None else dict(raw)
             report = TableReport(
                 full_name=display, format=fmt,
                 table_size_bytes=_int(detail.get("sizeInBytes")),
@@ -86,6 +100,10 @@ class HealthChecker:
                 partition_columns=_strings(detail.get("partitionColumns")),
                 clustering_columns=_strings(detail.get("clusteringColumns")),
                 liquid_clustering=_liquid_clustering(detail),
+                vacuum_retention_days=_retention_days(
+                    properties.get("delta.deletedFileRetentionDuration")),
+                deletion_vectors=None if raw is None else str(
+                    properties.get("delta.enableDeletionVectors")).lower() == "true",
                 table_id=detail.get("id"))
         except _NotDelta:
             raise

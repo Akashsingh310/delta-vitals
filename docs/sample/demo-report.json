@@ -18,7 +18,10 @@
       "zorder_columns": [],
       "last_zorder": null,
       "last_optimize": null,
-      "commits_inspected": 5,
+      "last_vacuum": null,
+      "vacuum_retention_days": 7.0,
+      "deletion_vectors": null,
+      "commits_inspected": 6,
       "table_id": "orders",
       "file_distribution": null,
       "findings": [
@@ -73,13 +76,30 @@
           "risk": "Enabling table features can affect older readers."
         },
         {
+          "code": "VACUUM_RECOMMENDED",
+          "severity": "WARNING",
+          "title": "VACUUM recommended",
+          "explanation": "1,500 replaced files (at least 3.0 GiB) are past the 7-day retention with no later VACUUM in the inspected history. They may still use storage.",
+          "recommendation": "Preview with VACUUM ... DRY RUN, then run VACUUM if the result is expected.",
+          "evidence": {
+            "removed_files_past_retention": 1500,
+            "removed_bytes_reported": 3221225472,
+            "retention_days": 7.0,
+            "last_vacuum": null
+          },
+          "confidence": "medium",
+          "caveats": "Predictive optimization may already handle this, and some environments do not record VACUUM in history.",
+          "investigate": "Check whether predictive optimization or a scheduled job runs VACUUM.",
+          "risk": "VACUUM permanently deletes files, so older versions can no longer be read."
+        },
+        {
           "code": "NO_RECENT_OPTIMIZE",
           "severity": "INFO",
           "title": "No OPTIMIZE in the inspected history",
-          "explanation": "None found in 5 inspected commits.",
+          "explanation": "None found in 6 inspected commits.",
           "recommendation": "Check whether predictive optimization or auto compaction already covers this table.",
           "evidence": {
-            "commits_inspected": 5
+            "commits_inspected": 6
           },
           "confidence": "low",
           "caveats": "History is limited; auto compaction or older runs may not appear.",
@@ -109,6 +129,9 @@
       "zorder_columns": [],
       "last_zorder": null,
       "last_optimize": null,
+      "last_vacuum": null,
+      "vacuum_retention_days": 7.0,
+      "deletion_vectors": null,
       "commits_inspected": 60,
       "table_id": "events",
       "file_distribution": null,
@@ -162,6 +185,21 @@
           "risk": "Batching increases data latency."
         },
         {
+          "code": "CLUSTERING_NOT_MAINTAINED",
+          "severity": "WARNING",
+          "title": "Clustered table needs OPTIMIZE",
+          "explanation": "60 writes since the last OPTIMIZE in the inspected history. New data may not be clustered until OPTIMIZE runs.",
+          "recommendation": "Schedule OPTIMIZE, or use predictive optimization where it is supported.",
+          "evidence": {
+            "writes_since_optimize": 60,
+            "heuristic_max_writes": 24
+          },
+          "confidence": "medium",
+          "caveats": "Some writes cluster data as they land.",
+          "investigate": "Check whether predictive optimization is enabled for this table.",
+          "risk": "OPTIMIZE uses compute."
+        },
+        {
           "code": "NO_RECENT_OPTIMIZE",
           "severity": "INFO",
           "title": "No OPTIMIZE in the inspected history",
@@ -195,17 +233,20 @@
       "zorder_columns": [
         "customer_id"
       ],
-      "last_zorder": "2026-12-24T19:07:52.898849+00:00",
+      "last_zorder": "2026-12-24T19:23:30.361984+00:00",
       "last_optimize": {
-        "timestamp": "2026-12-24T19:07:52.898849+00:00",
+        "timestamp": "2026-12-24T19:23:30.361984+00:00",
         "version": 7,
         "auto": false
       },
+      "last_vacuum": null,
+      "vacuum_retention_days": 7.0,
+      "deletion_vectors": null,
       "commits_inspected": 1,
       "table_id": "customers",
       "file_distribution": {
         "source": "latest OPTIMIZE commit",
-        "as_of": "2026-12-24T19:07:52.898849+00:00",
+        "as_of": "2026-12-24T19:23:30.361984+00:00",
         "minFileSize": 94371840,
         "p25FileSize": 115343360,
         "p50FileSize": 134217728,
@@ -248,11 +289,11 @@
           "code": "RECENT_OPTIMIZE",
           "severity": "INFO",
           "title": "OPTIMIZE found in history",
-          "explanation": "Latest inspected OPTIMIZE: 2026-12-24T19:07:52.898849+00:00.",
+          "explanation": "Latest inspected OPTIMIZE: 2026-12-24T19:23:30.361984+00:00.",
           "recommendation": "Avoid scheduling duplicate maintenance.",
           "evidence": {
             "version": 7,
-            "timestamp": "2026-12-24T19:07:52.898849+00:00"
+            "timestamp": "2026-12-24T19:23:30.361984+00:00"
           },
           "confidence": "high",
           "caveats": "",
@@ -263,7 +304,7 @@
           "code": "ZORDER_FOUND",
           "severity": "INFO",
           "title": "Z-order found in history",
-          "explanation": "Z-ordered by customer_id at 2026-12-24T19:07:52.898849+00:00.",
+          "explanation": "Z-ordered by customer_id at 2026-12-24T19:23:30.361984+00:00.",
           "recommendation": "Confirm the columns still match common query filters.",
           "evidence": {
             "zorder_columns": [
@@ -277,7 +318,9 @@
           "risk": ""
         }
       ],
-      "unavailable": [],
+      "unavailable": [
+        "VACUUM assessment (inspected history is shorter than retention; raise history_limit)"
+      ],
       "status": "OK",
       "error": null,
       "error_kind": null
@@ -294,6 +337,9 @@
       "zorder_columns": [],
       "last_zorder": null,
       "last_optimize": null,
+      "last_vacuum": null,
+      "vacuum_retention_days": 7.0,
+      "deletion_vectors": null,
       "commits_inspected": null,
       "table_id": null,
       "file_distribution": null,
@@ -313,8 +359,8 @@
   "tables_discovered": 5,
   "tables_truncated": 0,
   "duration_seconds": 0.0,
-  "generated_at": "2026-12-26T19:07:52.899007+00:00",
-  "tool_version": "0.6.0",
+  "generated_at": "2026-12-26T19:23:30.362130+00:00",
+  "tool_version": "0.7.0",
   "schema_version": "1.0",
   "summary": {
     "by_status": {

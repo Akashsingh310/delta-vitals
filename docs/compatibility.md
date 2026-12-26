@@ -2,8 +2,7 @@
 
 | Environment | Status |
 |---|---|
-| Python 3.9 and 3.12, mocked clients | Unit tests passed |
-| Python 3.10, 3.11 | In CI config, not yet run |
+| Python 3.9, 3.10, 3.11 and 3.12, mocked clients | Unit tests passed |
 | Any Databricks Runtime (classic or serverless) | **Not tested** |
 | SQL Warehouse with databricks-sql-connector | **Not tested** |
 | Unity Catalog managed / external, hive_metastore | **Not tested** |

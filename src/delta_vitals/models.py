@@ -36,6 +36,9 @@ class TableReport:
     zorder_columns: List[str] = field(default_factory=list)
     last_zorder: Optional[str] = None
     last_optimize: Optional[Dict[str, Any]] = None  # timestamp, version, auto
+    last_vacuum: Optional[str] = None
+    vacuum_retention_days: Optional[float] = 7.0  # None when the setting could not be read
+    deletion_vectors: Optional[bool] = None  # None when properties were not returned
     commits_inspected: Optional[int] = None  # None when history was not available
     table_id: Optional[str] = None
     file_distribution: Optional[Dict[str, Any]] = None
