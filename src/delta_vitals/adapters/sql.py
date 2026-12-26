@@ -43,7 +43,7 @@ def make_sql_adapter(timeout_seconds: int = 120) -> SqlWarehouseAdapter:
 
     options: Dict[str, Any] = {"server_hostname": host, "http_path": path,
                "session_configuration": {"STATEMENT_TIMEOUT": str(timeout_seconds)}}
-    if client_id and secret:  # OAuth M2M, preferred for production
+    if client_id and secret:  # OAuth M2M, preferred over a token
         try:
             from databricks.sdk.core import Config, oauth_service_principal
         except ImportError as exc:

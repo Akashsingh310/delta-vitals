@@ -1,4 +1,4 @@
-"""Deterministic checks. Thresholds are heuristics, not universal Databricks limits."""
+"""Table checks. Default thresholds are in config.py."""
 from datetime import datetime, timedelta, timezone
 from statistics import median
 from typing import List, Optional
@@ -84,8 +84,8 @@ def _file_checks(report: TableReport, t: Thresholds, count: int, size: int) -> N
             risk="OPTIMIZE uses compute and can conflict with some concurrent writes."))
     else:
         add(Finding("FILE_SIZE_BASELINE", "INFO", "File-size baseline collected",
-                    "No small-file heuristic was triggered. This does not prove the table is "
-                    "optimal.", "Track file metrics over time alongside query performance.",
+                    "The file count and average size are within the small-file limits.",
+                    "Track file metrics over time alongside query performance.",
                     evidence, "medium"))
 
 

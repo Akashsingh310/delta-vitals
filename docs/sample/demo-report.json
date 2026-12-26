@@ -233,9 +233,9 @@
       "zorder_columns": [
         "customer_id"
       ],
-      "last_zorder": "2026-12-24T19:23:30.361984+00:00",
+      "last_zorder": "2026-12-24T19:40:13.495678+00:00",
       "last_optimize": {
-        "timestamp": "2026-12-24T19:23:30.361984+00:00",
+        "timestamp": "2026-12-24T19:40:13.495678+00:00",
         "version": 7,
         "auto": false
       },
@@ -246,7 +246,7 @@
       "table_id": "customers",
       "file_distribution": {
         "source": "latest OPTIMIZE commit",
-        "as_of": "2026-12-24T19:23:30.361984+00:00",
+        "as_of": "2026-12-24T19:40:13.495678+00:00",
         "minFileSize": 94371840,
         "p25FileSize": 115343360,
         "p50FileSize": 134217728,
@@ -258,7 +258,7 @@
           "code": "FILE_SIZE_BASELINE",
           "severity": "INFO",
           "title": "File-size baseline collected",
-          "explanation": "No small-file heuristic was triggered. This does not prove the table is optimal.",
+          "explanation": "The file count and average size are within the small-file limits.",
           "recommendation": "Track file metrics over time alongside query performance.",
           "evidence": {
             "num_files": 16,
@@ -289,11 +289,11 @@
           "code": "RECENT_OPTIMIZE",
           "severity": "INFO",
           "title": "OPTIMIZE found in history",
-          "explanation": "Latest inspected OPTIMIZE: 2026-12-24T19:23:30.361984+00:00.",
+          "explanation": "Latest inspected OPTIMIZE: 2026-12-24T19:40:13.495678+00:00.",
           "recommendation": "Avoid scheduling duplicate maintenance.",
           "evidence": {
             "version": 7,
-            "timestamp": "2026-12-24T19:23:30.361984+00:00"
+            "timestamp": "2026-12-24T19:40:13.495678+00:00"
           },
           "confidence": "high",
           "caveats": "",
@@ -304,7 +304,7 @@
           "code": "ZORDER_FOUND",
           "severity": "INFO",
           "title": "Z-order found in history",
-          "explanation": "Z-ordered by customer_id at 2026-12-24T19:23:30.361984+00:00.",
+          "explanation": "Z-ordered by customer_id at 2026-12-24T19:40:13.495678+00:00.",
           "recommendation": "Confirm the columns still match common query filters.",
           "evidence": {
             "zorder_columns": [
@@ -359,7 +359,7 @@
   "tables_discovered": 5,
   "tables_truncated": 0,
   "duration_seconds": 0.0,
-  "generated_at": "2026-12-26T19:23:30.362130+00:00",
+  "generated_at": "2026-12-26T19:40:13.495855+00:00",
   "tool_version": "0.7.0",
   "schema_version": "1.0",
   "summary": {

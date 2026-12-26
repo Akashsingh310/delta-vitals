@@ -1,6 +1,6 @@
 # Health checks
 
-Thresholds are starting heuristics. Override them in a JSON config:
+You can override the thresholds in a JSON config:
 `{"thresholds": {"small_file_bytes": 33554432}, "max_tables": 200}`
 
 | Code | Severity | Fires when | Main false positive |
@@ -26,8 +26,8 @@ Every table shows these four lines. Liquid clustering comes from `DESCRIBE DETAI
 OPTIMIZE and VACUUM come from table history, so "Not found" covers only the inspected commits (100 by
 default). To look further back, raise `history_limit` in the config.
 
-VACUUM is judged from evidence, not a timer: the tool counts files that commits replaced, that are
-now past the table's retention, and that no later VACUUM covers. If the inspected history is
+For VACUUM, the scan counts replaced files that are past the table's retention and that no later
+VACUUM has cleaned up. If the inspected history is
 shorter than the retention, the report lists the VACUUM assessment as unavailable.
 
 The 1 TiB guidance is from
@@ -37,5 +37,5 @@ https://docs.databricks.com/aws/en/tables/history-schema . Other thresholds are 
 ## File-size distribution
 
 Percentiles come from the latest OPTIMIZE commit in history, labelled with its time. They may not
-reflect later writes. A current per-file distribution and per-partition skew are **not**
-implemented: no supported, metadata-only method was confirmed. Reports list them as unavailable.
+reflect later writes. The current per-file distribution and partition skew are not
+collected, so reports list them as unavailable.

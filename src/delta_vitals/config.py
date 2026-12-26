@@ -1,4 +1,4 @@
-"""Thresholds and scan settings. All thresholds are heuristics and can be overridden."""
+"""Thresholds and scan settings. All thresholds can be overridden."""
 import json
 from dataclasses import dataclass, field, fields
 

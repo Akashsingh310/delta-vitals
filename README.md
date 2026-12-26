@@ -2,22 +2,17 @@
 
 Read-only health checks for Delta tables on Databricks, from a notebook or the command line.
 
-It scans a table or a whole schema and reports:
+It scans one table or a whole schema and looks at:
 
-- **Small files:** many files with a small average size
-- **VACUUM:** replaced files that are past the retention period, or a retention under 7 days
-- **OPTIMIZE:** when it last ran, and clustered tables that are overdue
-- **Liquid clustering:** whether it is on, its columns, and large tables that could use it
-- **Z-order:** the columns used and when it last ran
-- **Partitioning:** partitioned tables that are smaller than Databricks recommends
-- **Write patterns:** frequent small writes, and MERGEs that rewrite many unchanged rows
-- **Growth:** unexpected size changes since your last scan (optional)
+- small files
+- when OPTIMIZE and VACUUM last ran, and whether they are due
+- liquid clustering and Z-order columns
+- partitioning on tables that are too small for it
+- frequent small writes and expensive MERGEs
+- table growth between scans (optional)
 
-Each finding comes with the numbers behind it, and `diagnose()` suggests SQL for many of them.
-delta-vitals never runs that SQL and never changes your tables.
-
-> **Beta.** The automated tests use mocked Spark and SQL clients, not a live workspace. See
-> [compatibility](docs/compatibility.md).
+Findings include the numbers they are based on. `diagnose()` also prints suggested SQL, which you
+can review and run yourself. delta-vitals never changes your tables.
 
 ## Installation
 
@@ -129,8 +124,8 @@ browser.
 | Consider liquid clustering | INFO | 100+ GiB with no partitioning or clustering |
 | Deletion vectors are off | INFO | MERGE rewrites many rows and the feature is off |
 
-These limits are starting points, not Databricks rules, apart from the partitioning and retention
-guidance. [Health checks](docs/checks.md) lists every check and its likely false positives.
+You can change the limits in the config. [Health checks](docs/checks.md) lists every check and its
+usual false positives.
 
 Each table also gets an overall status:
 
@@ -211,11 +206,11 @@ are in [config.py](src/delta_vitals/config.py).
 
 ![Architecture](docs/images/architecture.png)
 
-1. **Table list:** `information_schema`, or `SHOW TABLES` when that isn't available
-2. **`DESCRIBE DETAIL`:** size, file count, partitioning, clustering and table properties
-3. **`DESCRIBE HISTORY`:** recent writes, MERGE, OPTIMIZE, Z-order and VACUUM
+1. Lists tables from `information_schema`, or `SHOW TABLES` when that isn't available
+2. Runs `DESCRIBE DETAIL` for size, file count, partitioning, clustering and table properties
+3. Runs `DESCRIBE HISTORY` for recent writes, MERGE, OPTIMIZE, Z-order and VACUUM
 
-Fixed rules turn this into findings. It reads no rows from your tables, and only `SELECT`, `SHOW`
+The rules in `checks/` turn this into findings. The scan reads no rows from your tables, and only `SELECT`, `SHOW`
 and `DESCRIBE` statements can be sent. See [security and privacy](docs/security.md).
 
 ## Requirements
