@@ -14,6 +14,11 @@
         "order_date"
       ],
       "clustering_columns": [],
+      "liquid_clustering": "no",
+      "zorder_columns": [],
+      "last_zorder": null,
+      "last_optimize": null,
+      "commits_inspected": 5,
       "table_id": "orders",
       "file_distribution": null,
       "findings": [
@@ -97,7 +102,14 @@
       "num_files": 180,
       "average_file_size_bytes": 5242880.0,
       "partition_columns": [],
-      "clustering_columns": [],
+      "clustering_columns": [
+        "event_date"
+      ],
+      "liquid_clustering": "yes",
+      "zorder_columns": [],
+      "last_zorder": null,
+      "last_optimize": null,
+      "commits_inspected": 60,
       "table_id": "events",
       "file_distribution": null,
       "findings": [
@@ -119,13 +131,15 @@
           "risk": "OPTIMIZE uses compute and can conflict with some concurrent writes."
         },
         {
-          "code": "UNPARTITIONED_TABLE",
+          "code": "LIQUID_CLUSTERING",
           "severity": "INFO",
-          "title": "Table is unpartitioned",
-          "explanation": "An unpartitioned Delta table is not inherently unhealthy.",
-          "recommendation": "Keep the layout unless workload measurements justify a change.",
+          "title": "Liquid clustering keys present",
+          "explanation": "Clustering columns: event_date",
+          "recommendation": "Confirm the keys still match common query filters.",
           "evidence": {
-            "partition_columns": []
+            "clustering_columns": [
+              "event_date"
+            ]
           },
           "confidence": "high",
           "caveats": "",
@@ -177,10 +191,21 @@
       "average_file_size_bytes": 134217728.0,
       "partition_columns": [],
       "clustering_columns": [],
+      "liquid_clustering": "no",
+      "zorder_columns": [
+        "customer_id"
+      ],
+      "last_zorder": "2026-12-24T19:07:52.898849+00:00",
+      "last_optimize": {
+        "timestamp": "2026-12-24T19:07:52.898849+00:00",
+        "version": 7,
+        "auto": false
+      },
+      "commits_inspected": 1,
       "table_id": "customers",
       "file_distribution": {
         "source": "latest OPTIMIZE commit",
-        "as_of": "2026-12-24T14:37:37.987854+00:00",
+        "as_of": "2026-12-24T19:07:52.898849+00:00",
         "minFileSize": 94371840,
         "p25FileSize": 115343360,
         "p50FileSize": 134217728,
@@ -223,14 +248,31 @@
           "code": "RECENT_OPTIMIZE",
           "severity": "INFO",
           "title": "OPTIMIZE found in history",
-          "explanation": "Latest inspected OPTIMIZE: 2026-12-24T14:37:37.987854+00:00.",
+          "explanation": "Latest inspected OPTIMIZE: 2026-12-24T19:07:52.898849+00:00.",
           "recommendation": "Avoid scheduling duplicate maintenance.",
           "evidence": {
             "version": 7,
-            "timestamp": "2026-12-24T14:37:37.987854+00:00"
+            "timestamp": "2026-12-24T19:07:52.898849+00:00"
           },
           "confidence": "high",
           "caveats": "",
+          "investigate": "",
+          "risk": ""
+        },
+        {
+          "code": "ZORDER_FOUND",
+          "severity": "INFO",
+          "title": "Z-order found in history",
+          "explanation": "Z-ordered by customer_id at 2026-12-24T19:07:52.898849+00:00.",
+          "recommendation": "Confirm the columns still match common query filters.",
+          "evidence": {
+            "zorder_columns": [
+              "customer_id"
+            ],
+            "version": 7
+          },
+          "confidence": "high",
+          "caveats": "Data written after that run is not Z-ordered.",
           "investigate": "",
           "risk": ""
         }
@@ -248,6 +290,11 @@
       "average_file_size_bytes": null,
       "partition_columns": [],
       "clustering_columns": [],
+      "liquid_clustering": "unknown",
+      "zorder_columns": [],
+      "last_zorder": null,
+      "last_optimize": null,
+      "commits_inspected": null,
       "table_id": null,
       "file_distribution": null,
       "findings": [],
@@ -266,8 +313,8 @@
   "tables_discovered": 5,
   "tables_truncated": 0,
   "duration_seconds": 0.0,
-  "generated_at": "2026-12-26T14:37:37.987914+00:00",
-  "tool_version": "0.3.0",
+  "generated_at": "2026-12-26T19:07:52.899007+00:00",
+  "tool_version": "0.6.0",
   "schema_version": "1.0",
   "summary": {
     "by_status": {

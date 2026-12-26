@@ -33,7 +33,7 @@ def build_payload(table: TableReport, include_names: bool = False) -> Dict[str, 
     if not include_names:
         for finding in payload["findings"]:
             evidence = dict(finding["evidence"])
-            for key in ("partition_columns", "clustering_columns"):
+            for key in ("partition_columns", "clustering_columns", "zorder_columns"):
                 if key in evidence:
                     evidence[key] = len(evidence[key])
                     finding["explanation"] = f"{len(table.__dict__[key])} {key} present."

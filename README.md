@@ -31,7 +31,7 @@ python -m build --wheel
 ```
 
 ```python
-%pip install /Volumes/<catalog>/<schema>/<volume>/delta_vitals-0.5.1-py3-none-any.whl
+%pip install /Volumes/<catalog>/<schema>/<volume>/delta_vitals-0.6.0-py3-none-any.whl
 dbutils.library.restartPython()
 ```
 

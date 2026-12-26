@@ -154,6 +154,7 @@ def _history_checks(report: TableReport, t: Thresholds, history: List[Commit],
             investigate="Compare MERGE duration and files rewritten in history.",
             risk="Enabling table features can affect older readers."))
 
+    report.commits_inspected = len(history)
     optimizes = [c for c in history if c.operation == "OPTIMIZE"]
     if not optimizes:
         add(Finding(
@@ -165,9 +166,19 @@ def _history_checks(report: TableReport, t: Thresholds, history: List[Commit],
         return
     latest = optimizes[0]  # history is newest first
     when = latest.timestamp.isoformat() if latest.timestamp else "unknown time"
+    report.last_optimize = {"timestamp": when, "version": latest.version, "auto": latest.auto}
     add(Finding("RECENT_OPTIMIZE", "INFO", "OPTIMIZE found in history",
                 f"Latest inspected OPTIMIZE: {when}.", "Avoid scheduling duplicate maintenance.",
                 {"version": latest.version, "timestamp": when}, "high"))
+    zorder = next((c for c in optimizes if c.zorder_columns), None)
+    if zorder:
+        report.zorder_columns = zorder.zorder_columns
+        report.last_zorder = zorder.timestamp.isoformat() if zorder.timestamp else "unknown time"
+        add(Finding("ZORDER_FOUND", "INFO", "Z-order found in history",
+                    f"Z-ordered by {', '.join(zorder.zorder_columns)} at {report.last_zorder}.",
+                    "Confirm the columns still match common query filters.",
+                    {"zorder_columns": zorder.zorder_columns, "version": zorder.version}, "high",
+                    caveats="Data written after that run is not Z-ordered."))
     keys = ("minFileSize", "p25FileSize", "p50FileSize", "p75FileSize", "maxFileSize")
     if all(k in latest.metrics for k in keys) and latest.metrics["p50FileSize"] > 0:
         report.file_distribution = {"source": "latest OPTIMIZE commit", "as_of": when,

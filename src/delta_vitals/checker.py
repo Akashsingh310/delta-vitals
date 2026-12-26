@@ -27,6 +27,16 @@ def _int(value: Any) -> Optional[int]:
     return None if value is None else int(value)
 
 
+def _liquid_clustering(detail: dict) -> str:
+    columns, features = detail.get("clusteringColumns"), detail.get("tableFeatures")
+    if _strings(columns):
+        return "yes"
+    if "clustering" in _strings(features):
+        return "enabled_no_keys"
+    # Older runtimes return neither field, which is not the same as "no".
+    return "unknown" if columns is None and features is None else "no"
+
+
 class HealthChecker:
     """Read-only checker.
 
@@ -75,6 +85,7 @@ class HealthChecker:
                 num_files=_int(detail.get("numFiles")),
                 partition_columns=_strings(detail.get("partitionColumns")),
                 clustering_columns=_strings(detail.get("clusteringColumns")),
+                liquid_clustering=_liquid_clustering(detail),
                 table_id=detail.get("id"))
         except _NotDelta:
             raise

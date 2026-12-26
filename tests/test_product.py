@@ -14,6 +14,7 @@ from delta_vitals.cli import main
 from delta_vitals.errors import ConfigError, DeltaVitalsError, redact
 from delta_vitals.identifiers import parse, qualified
 from delta_vitals.models import TableReport
+from delta_vitals.renderers.common import metrics
 from delta_vitals.retry import with_retry
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "examples"))
@@ -235,3 +236,45 @@ def test_ai_validation_and_privacy():
     for bad in ("not json", answer("MADE_UP"), "{}"):
         with pytest.raises(DeltaVitalsError):
             explain(report, Provider(bad))
+
+
+def layout(detail, history):
+    class Spark:
+        def sql(self, query, args=None):
+            if query.startswith("DESCRIBE DETAIL"):
+                return Frame([{"format": "delta", "sizeInBytes": GIB, "numFiles": 8, **detail}])
+            if history is None:
+                raise PermissionError("no history")
+            return Frame(history)
+
+    report = HealthChecker(spark=Spark()).scan_table("c.s.t")
+    return report, dict(metrics(report))
+
+
+@pytest.mark.parametrize("detail,expected", [
+    ({"clusteringColumns": ["a", "b"]}, "Yes (a, b)"),
+    ({"clusteringColumns": []}, "No"),
+    ({"clusteringColumns": [], "tableFeatures": ["clustering"]}, "Enabled, but no"),
+    ({}, "unknown")])
+def test_liquid_clustering_line(detail, expected):
+    assert layout(detail, [])[1]["Liquid clustering"].startswith(expected)
+
+
+def test_zorder_and_optimize_lines():
+    def optimize(day, **params):
+        return {"operation": "OPTIMIZE", "timestamp": f"2026-12-{day}T00:00:00Z",
+                "operationParameters": params}
+
+    # Newest first: a later OPTIMIZE without Z-order must not hide the Z-order run.
+    report, rows = layout({}, [optimize(20, zOrderBy="[]", auto="true"),
+                               optimize(10, zOrderBy='["secret_a","secret_b"]', auto="false")])
+    assert rows["Last OPTIMIZE"] == "2026-12-20T00:00:00+00:00 (auto compaction)"
+    assert rows["Z-order"] == "Yes (secret_a, secret_b), last run 2026-12-10T00:00:00+00:00"
+    assert "secret_a" not in json.dumps(build_payload(report))
+
+
+def test_missing_maintenance_is_not_confused_with_missing_history():
+    rows = layout({}, [{"operation": "WRITE"}])[1]
+    assert rows["Z-order"] == rows["Last OPTIMIZE"] == "Not found in the last 1 commits"
+    rows = layout({}, None)[1]
+    assert rows["Z-order"].startswith("unknown") and rows["Last OPTIMIZE"].startswith("unknown")

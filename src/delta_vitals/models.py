@@ -32,6 +32,11 @@ class TableReport:
     average_file_size_bytes: Optional[float] = None
     partition_columns: List[str] = field(default_factory=list)
     clustering_columns: List[str] = field(default_factory=list)
+    liquid_clustering: str = "unknown"  # yes | no | enabled_no_keys | unknown
+    zorder_columns: List[str] = field(default_factory=list)
+    last_zorder: Optional[str] = None
+    last_optimize: Optional[Dict[str, Any]] = None  # timestamp, version, auto
+    commits_inspected: Optional[int] = None  # None when history was not available
     table_id: Optional[str] = None
     file_distribution: Optional[Dict[str, Any]] = None
     findings: List[Finding] = field(default_factory=list)

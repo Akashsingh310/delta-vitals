@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+- Every table now shows liquid clustering, Z-order and the last OPTIMIZE, including when they are
+  absent or unknown.
+- New `ZORDER_FOUND` finding with the Z-order columns and time.
+
 ## 0.5.1
 - `diagnose(..., endpoint="name")` uses `ai_query()` with that serving endpoint.
 

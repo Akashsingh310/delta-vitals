@@ -12,7 +12,14 @@ Thresholds are starting heuristics. Override them in a JSON config:
 | TABLE_GROWTH | INFO / WARNING | Versus last snapshot; WARNING at +50% and +1 GiB | Planned backfill |
 
 Informational: ZERO_FILES, FILE_SIZE_BASELINE, UNPARTITIONED_TABLE, PARTITIONING_REVIEW,
-LIQUID_CLUSTERING, RECENT_OPTIMIZE, NO_RECENT_OPTIMIZE, TABLE_RECREATED, INSUFFICIENT_METADATA.
+LIQUID_CLUSTERING, RECENT_OPTIMIZE, NO_RECENT_OPTIMIZE, ZORDER_FOUND,
+TABLE_RECREATED, INSUFFICIENT_METADATA.
+
+## Liquid clustering, Z-order and OPTIMIZE
+
+Every table shows these three lines. Liquid clustering comes from `DESCRIBE DETAIL`. Z-order and
+OPTIMIZE come from table history, so "Not found" covers only the inspected commits (100 by
+default). To look further back, raise `history_limit` in the config.
 
 The 1 TiB guidance is from
 https://docs.databricks.com/aws/en/tables/partitions . History metric names are from
