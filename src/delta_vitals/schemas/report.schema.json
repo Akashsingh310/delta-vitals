@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "delta-vitals report 1.0",
+  "type": "object",
+  "required": ["schema_version", "tool_version", "target", "execution_mode", "tables_scanned",
+               "tables_skipped", "tables", "skipped", "summary"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "tool_version": {"type": "string"},
+    "target": {"type": "string"},
+    "execution_mode": {"type": "string"},
+    "tables_scanned": {"type": "integer", "minimum": 0},
+    "tables_skipped": {"type": "integer", "minimum": 0},
+    "tables": {"type": "array", "items": {
+      "type": "object",
+      "required": ["full_name", "status", "findings", "unavailable"],
+      "properties": {
+        "status": {"enum": ["OK", "PARTIAL", "REVIEW", "NEEDS_ATTENTION", "ERROR"]},
+        "findings": {"type": "array", "items": {
+          "type": "object",
+          "required": ["code", "severity", "explanation", "recommendation", "evidence",
+                       "confidence", "caveats"],
+          "properties": {
+            "severity": {"enum": ["INFO", "WARNING", "HIGH"]},
+            "confidence": {"enum": ["low", "medium", "high"]}
+          }}}
+      }}},
+    "skipped": {"type": "array", "items": {"type": "object", "required": ["table", "reason"]}},
+    "summary": {"type": "object"}
+  }
+}

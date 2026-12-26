@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "delta-vitals"
+dynamic = ["version"]
+description = "Read-only Delta Lake health diagnostics for Databricks workspaces"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+dependencies = []
+
+[project.optional-dependencies]
+sql = ["databricks-sql-connector>=3.0", "databricks-sdk>=0.30"]
+dev = ["pytest>=8.0", "ruff>=0.5", "mypy>=1.10", "jsonschema>=4", "build>=1"]
+
+[project.scripts]
+delta-vitals = "delta_vitals.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "delta_vitals.version.__version__" }
+
+[tool.setuptools.package-data]
+delta_vitals = ["py.typed", "schemas/*.json"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+
+[tool.mypy]
+packages = ["delta_vitals"]
+
+[[tool.mypy.overrides]]
+module = ["databricks.*", "pyspark.*"]
+ignore_missing_imports = true

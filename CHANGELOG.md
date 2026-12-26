@@ -1,0 +1,25 @@
+# Changelog
+
+## 0.5.1
+- `diagnose(..., endpoint="name")` uses `ai_query()` with that serving endpoint.
+
+## 0.5.0
+- `diagnose(..., ai=True)` adds an explanation from Databricks `ai_gen()`.
+
+## 0.4.1
+- A `diagnose()` call on the last line of a cell now shows the full report.
+
+## 0.4.0
+- `diagnose()` one-line library call with suggested (never executed) SQL.
+
+## 0.3.0
+### Added
+History checks, snapshots, HTML report, versioned JSON schema, opt-in AI layer, OAuth M2M,
+retries, redaction, config file, CLI options, CI, docs.
+### Changed
+- Views and non-Delta tables go to `skipped` instead of appearing as errors.
+- `tables_scanned` no longer counts errored tables.
+- Partitioned tables under 1 TiB now raise a WARNING.
+- Missing history gives PARTIAL instead of OK.
+### Fixed
+Array metadata from the SQL connector; identifiers containing dots.

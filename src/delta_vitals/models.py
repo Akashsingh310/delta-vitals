@@ -1,0 +1,91 @@
+"""Report models. The JSON layout is versioned by SCHEMA_VERSION."""
+import json
+from collections import Counter
+from dataclasses import asdict, dataclass, field
+from typing import Any, Dict, List, Optional
+
+from .version import __version__
+
+SCHEMA_VERSION = "1.0"
+
+
+@dataclass
+class Finding:
+    code: str
+    severity: str  # INFO | WARNING | HIGH
+    title: str
+    explanation: str
+    recommendation: str
+    evidence: Dict[str, Any] = field(default_factory=dict)
+    confidence: str = "medium"  # low | medium | high
+    caveats: str = ""
+    investigate: str = ""
+    risk: str = ""
+
+
+@dataclass
+class TableReport:
+    full_name: str
+    format: str = "unknown"
+    table_size_bytes: Optional[int] = None
+    num_files: Optional[int] = None
+    average_file_size_bytes: Optional[float] = None
+    partition_columns: List[str] = field(default_factory=list)
+    clustering_columns: List[str] = field(default_factory=list)
+    table_id: Optional[str] = None
+    file_distribution: Optional[Dict[str, Any]] = None
+    findings: List[Finding] = field(default_factory=list)
+    unavailable: List[str] = field(default_factory=list)
+    status: str = "NOT_ASSESSED"
+    error: Optional[str] = None
+    error_kind: Optional[str] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class ScanReport:
+    target: str
+    execution_mode: str
+    tables_scanned: int
+    tables_skipped: int
+    tables: List[TableReport]
+    skipped: List[Dict[str, str]] = field(default_factory=list)
+    tables_discovered: int = 0
+    tables_truncated: int = 0
+    duration_seconds: float = 0.0
+    generated_at: str = ""
+    tool_version: str = __version__
+    schema_version: str = SCHEMA_VERSION
+
+    def summary(self) -> Dict[str, Any]:
+        return {
+            "by_status": dict(Counter(t.status for t in self.tables)),
+            "permission_errors": sum(t.error_kind == "permission_denied" for t in self.tables),
+            "errors": sum(t.status == "ERROR" for t in self.tables),
+        }
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {**asdict(self), "summary": self.summary()}
+
+    def to_json(self, path: Optional[str] = None) -> str:
+        return _write(json.dumps(self.to_dict(), indent=2, default=str), path)
+
+    def to_html(self, path: Optional[str] = None) -> str:
+        from .renderers.html import render
+        return _write(render(self), path)
+
+    def to_text(self) -> str:
+        from .renderers.text import render
+        return render(self)
+
+    def show(self) -> None:
+        print(self.to_text())
+
+
+def _write(content: str, path: Optional[str]) -> str:
+    if path:
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(content)
+    return content

@@ -1,0 +1,282 @@
+{
+  "target": "main.sales",
+  "execution_mode": "spark",
+  "tables_scanned": 3,
+  "tables_skipped": 1,
+  "tables": [
+    {
+      "full_name": "main.sales.orders",
+      "format": "delta",
+      "table_size_bytes": 6442450944,
+      "num_files": 4200,
+      "average_file_size_bytes": 1533916.8914285714,
+      "partition_columns": [
+        "order_date"
+      ],
+      "clustering_columns": [],
+      "table_id": "orders",
+      "file_distribution": null,
+      "findings": [
+        {
+          "code": "SMALL_FILE_SIGNAL",
+          "severity": "HIGH",
+          "title": "Possible small-file accumulation",
+          "explanation": "4,200 files average 1.5 MiB. This can add file-management and query-planning overhead, depending on workload and layout.",
+          "recommendation": "If query metrics show impact, evaluate optimized writes, auto compaction or a controlled OPTIMIZE. Measure before and after.",
+          "evidence": {
+            "num_files": 4200,
+            "average_file_size_bytes": 1533916.8914285714,
+            "heuristic_min_files": 10,
+            "heuristic_max_average_bytes": 16777216
+          },
+          "confidence": "medium",
+          "caveats": "An average hides the distribution. Some tables are small-filed by design.",
+          "investigate": "Check ingestion frequency and files read in query profiles.",
+          "risk": "OPTIMIZE uses compute and can conflict with some concurrent writes."
+        },
+        {
+          "code": "PARTITIONED_SMALL_TABLE",
+          "severity": "WARNING",
+          "title": "Partitioned below the guidance size",
+          "explanation": "Partitioned by order_date at 6.0 GiB. Databricks guidance advises against partitioning tables under 1 TB.",
+          "recommendation": "Review query filters. For supported environments, evaluate liquid clustering.",
+          "evidence": {
+            "partition_columns": [
+              "order_date"
+            ],
+            "table_size_bytes": 6442450944,
+            "heuristic_min_bytes": 1099511627776
+          },
+          "confidence": "medium",
+          "caveats": "Partitioning can still serve retention or isolation needs.",
+          "investigate": "Count partitions and check which filters queries actually use.",
+          "risk": "Changing layout rewrites data and may affect downstream readers."
+        },
+        {
+          "code": "MERGE_REWRITE_AMPLIFICATION",
+          "severity": "WARNING",
+          "title": "MERGE rewrites many unchanged rows",
+          "explanation": "Across 5 recent MERGEs, a median 225 rows were copied per changed row.",
+          "recommendation": "Review merge predicates, data layout and deletion-vector support.",
+          "evidence": {
+            "merge_commits": 5,
+            "median_copy_ratio": 225.0
+          },
+          "confidence": "medium",
+          "caveats": "Sparse updates over a wide key range can be unavoidable.",
+          "investigate": "Compare MERGE duration and files rewritten in history.",
+          "risk": "Enabling table features can affect older readers."
+        },
+        {
+          "code": "NO_RECENT_OPTIMIZE",
+          "severity": "INFO",
+          "title": "No OPTIMIZE in the inspected history",
+          "explanation": "None found in 5 inspected commits.",
+          "recommendation": "Check whether predictive optimization or auto compaction already covers this table.",
+          "evidence": {
+            "commits_inspected": 5
+          },
+          "confidence": "low",
+          "caveats": "History is limited; auto compaction or older runs may not appear.",
+          "investigate": "",
+          "risk": ""
+        }
+      ],
+      "unavailable": [
+        "per-partition sizes and skew",
+        "current per-file size distribution"
+      ],
+      "status": "NEEDS_ATTENTION",
+      "error": null,
+      "error_kind": null
+    },
+    {
+      "full_name": "main.sales.events",
+      "format": "delta",
+      "table_size_bytes": 943718400,
+      "num_files": 180,
+      "average_file_size_bytes": 5242880.0,
+      "partition_columns": [],
+      "clustering_columns": [],
+      "table_id": "events",
+      "file_distribution": null,
+      "findings": [
+        {
+          "code": "SMALL_FILE_SIGNAL",
+          "severity": "WARNING",
+          "title": "Possible small-file accumulation",
+          "explanation": "180 files average 5.0 MiB. This can add file-management and query-planning overhead, depending on workload and layout.",
+          "recommendation": "If query metrics show impact, evaluate optimized writes, auto compaction or a controlled OPTIMIZE. Measure before and after.",
+          "evidence": {
+            "num_files": 180,
+            "average_file_size_bytes": 5242880.0,
+            "heuristic_min_files": 10,
+            "heuristic_max_average_bytes": 16777216
+          },
+          "confidence": "medium",
+          "caveats": "An average hides the distribution. Some tables are small-filed by design.",
+          "investigate": "Check ingestion frequency and files read in query profiles.",
+          "risk": "OPTIMIZE uses compute and can conflict with some concurrent writes."
+        },
+        {
+          "code": "UNPARTITIONED_TABLE",
+          "severity": "INFO",
+          "title": "Table is unpartitioned",
+          "explanation": "An unpartitioned Delta table is not inherently unhealthy.",
+          "recommendation": "Keep the layout unless workload measurements justify a change.",
+          "evidence": {
+            "partition_columns": []
+          },
+          "confidence": "high",
+          "caveats": "",
+          "investigate": "",
+          "risk": ""
+        },
+        {
+          "code": "FREQUENT_SMALL_WRITES",
+          "severity": "WARNING",
+          "title": "Frequent small writes",
+          "explanation": "60 writes under 16 MiB in the last 24 hours.",
+          "recommendation": "Consider a longer trigger interval, batching, or optimized writes.",
+          "evidence": {
+            "small_commits": 60,
+            "window_hours": 24
+          },
+          "confidence": "high",
+          "caveats": "Low-latency pipelines may need this write pattern.",
+          "investigate": "Identify the writer and its latency requirement.",
+          "risk": "Batching increases data latency."
+        },
+        {
+          "code": "NO_RECENT_OPTIMIZE",
+          "severity": "INFO",
+          "title": "No OPTIMIZE in the inspected history",
+          "explanation": "None found in 60 inspected commits.",
+          "recommendation": "Check whether predictive optimization or auto compaction already covers this table.",
+          "evidence": {
+            "commits_inspected": 60
+          },
+          "confidence": "low",
+          "caveats": "History is limited; auto compaction or older runs may not appear.",
+          "investigate": "",
+          "risk": ""
+        }
+      ],
+      "unavailable": [
+        "current per-file size distribution"
+      ],
+      "status": "REVIEW",
+      "error": null,
+      "error_kind": null
+    },
+    {
+      "full_name": "main.sales.customers",
+      "format": "delta",
+      "table_size_bytes": 2147483648,
+      "num_files": 16,
+      "average_file_size_bytes": 134217728.0,
+      "partition_columns": [],
+      "clustering_columns": [],
+      "table_id": "customers",
+      "file_distribution": {
+        "source": "latest OPTIMIZE commit",
+        "as_of": "2026-12-24T14:37:37.987854+00:00",
+        "minFileSize": 94371840,
+        "p25FileSize": 115343360,
+        "p50FileSize": 134217728,
+        "p75FileSize": 141557760,
+        "maxFileSize": 167772160
+      },
+      "findings": [
+        {
+          "code": "FILE_SIZE_BASELINE",
+          "severity": "INFO",
+          "title": "File-size baseline collected",
+          "explanation": "No small-file heuristic was triggered. This does not prove the table is optimal.",
+          "recommendation": "Track file metrics over time alongside query performance.",
+          "evidence": {
+            "num_files": 16,
+            "average_file_size_bytes": 134217728.0,
+            "heuristic_min_files": 10,
+            "heuristic_max_average_bytes": 16777216
+          },
+          "confidence": "medium",
+          "caveats": "",
+          "investigate": "",
+          "risk": ""
+        },
+        {
+          "code": "UNPARTITIONED_TABLE",
+          "severity": "INFO",
+          "title": "Table is unpartitioned",
+          "explanation": "An unpartitioned Delta table is not inherently unhealthy.",
+          "recommendation": "Keep the layout unless workload measurements justify a change.",
+          "evidence": {
+            "partition_columns": []
+          },
+          "confidence": "high",
+          "caveats": "",
+          "investigate": "",
+          "risk": ""
+        },
+        {
+          "code": "RECENT_OPTIMIZE",
+          "severity": "INFO",
+          "title": "OPTIMIZE found in history",
+          "explanation": "Latest inspected OPTIMIZE: 2026-12-24T14:37:37.987854+00:00.",
+          "recommendation": "Avoid scheduling duplicate maintenance.",
+          "evidence": {
+            "version": 7,
+            "timestamp": "2026-12-24T14:37:37.987854+00:00"
+          },
+          "confidence": "high",
+          "caveats": "",
+          "investigate": "",
+          "risk": ""
+        }
+      ],
+      "unavailable": [],
+      "status": "OK",
+      "error": null,
+      "error_kind": null
+    },
+    {
+      "full_name": "main.sales.payroll",
+      "format": "unknown",
+      "table_size_bytes": null,
+      "num_files": null,
+      "average_file_size_bytes": null,
+      "partition_columns": [],
+      "clustering_columns": [],
+      "table_id": null,
+      "file_distribution": null,
+      "findings": [],
+      "unavailable": [],
+      "status": "ERROR",
+      "error": "PermissionError: [INSUFFICIENT_PERMISSIONS] User does not have SELECT",
+      "error_kind": "permission_denied"
+    }
+  ],
+  "skipped": [
+    {
+      "table": "main.sales.v_orders",
+      "reason": "object is a view"
+    }
+  ],
+  "tables_discovered": 5,
+  "tables_truncated": 0,
+  "duration_seconds": 0.0,
+  "generated_at": "2026-12-26T14:37:37.987914+00:00",
+  "tool_version": "0.3.0",
+  "schema_version": "1.0",
+  "summary": {
+    "by_status": {
+      "NEEDS_ATTENTION": 1,
+      "REVIEW": 1,
+      "OK": 1,
+      "ERROR": 1
+    },
+    "permission_errors": 1,
+    "errors": 1
+  }
+}
