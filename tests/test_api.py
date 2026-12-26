@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from delta_vitals import diagnose
+from delta_vitals.api import suggest_sql
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "examples"))
 from demo_offline import DemoSpark, Frame  # noqa: E402
@@ -71,3 +72,14 @@ def test_endpoint_uses_ai_query():
     assert spy.prompts == ["SELECT ai_query('my-model', :p) AS answer"]
     with pytest.raises(ValueError):
         diagnose("main.sales.events", spark=spy, endpoint="x') --")
+
+
+def test_suggested_sql_for_every_recommendation():
+    expected = {"VACUUM_RECOMMENDED": "VACUUM `c`.`s`.`t` DRY RUN;",
+                "CLUSTERING_NOT_MAINTAINED": "OPTIMIZE `c`.`s`.`t`;",
+                "SHORT_VACUUM_RETENTION": "interval 7 days",
+                "LIQUID_CLUSTERING_CANDIDATE": "CLUSTER BY (<columns>)",
+                "DELETION_VECTORS_OFF": "delta.enableDeletionVectors"}
+    for code, sql in expected.items():
+        suggestions = suggest_sql({"findings": [{"code": code}]}, "c.s.t")
+        assert len(suggestions) == 1 and sql in suggestions[0]["sql"]

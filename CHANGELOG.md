@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+- Every table now shows the last VACUUM.
+- New recommendations: `VACUUM_RECOMMENDED`, `SHORT_VACUUM_RETENTION`,
+  `CLUSTERING_NOT_MAINTAINED`, `LIQUID_CLUSTERING_CANDIDATE` and `DELETION_VECTORS_OFF`.
+  `diagnose()` adds suggested SQL for each. Nothing is executed.
+
+## 0.6.0
+- Every table now shows liquid clustering, Z-order and the last OPTIMIZE, including when they are
+  absent or unknown.
+- New `ZORDER_FOUND` finding with the Z-order columns and time.
+
 ## 0.5.1
 - `diagnose(..., endpoint="name")` uses `ai_query()` with that serving endpoint.
 

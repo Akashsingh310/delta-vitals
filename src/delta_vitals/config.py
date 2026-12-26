@@ -1,4 +1,4 @@
-"""Thresholds and scan settings. All thresholds are heuristics and can be overridden."""
+"""Thresholds and scan settings. All thresholds can be overridden."""
 import json
 from dataclasses import dataclass, field, fields
 
@@ -19,6 +19,10 @@ class Thresholds:
     small_write_bytes: int = 16 * MIB
     merge_copy_ratio: float = 10.0
     merge_min_commits: int = 3
+    vacuum_min_removed_files: int = 100
+    vacuum_min_removed_ratio: float = 0.2  # removed files / current files
+    clustering_max_unoptimized_writes: int = 24
+    clustering_candidate_bytes: int = 100 * GIB
     growth_warning_pct: float = 50.0
     growth_min_bytes: int = GIB
 

@@ -1,4 +1,4 @@
-"""Deterministic checks. Thresholds are heuristics, not universal Databricks limits."""
+"""Table checks. Default thresholds are in config.py."""
 from datetime import datetime, timedelta, timezone
 from statistics import median
 from typing import List, Optional
@@ -10,6 +10,7 @@ from .history import Commit
 DEFAULT_SMALL_FILE_BYTES = Thresholds.small_file_bytes
 DEFAULT_MIN_FILE_COUNT = Thresholds.min_file_count
 _WRITES = ("WRITE", "STREAMING UPDATE")
+_CHANGES = (*_WRITES, "MERGE", "UPDATE")
 
 
 def analyze_table(report: TableReport, small_file_bytes: Optional[int] = None,
@@ -37,6 +38,7 @@ def analyze_table(report: TableReport, small_file_bytes: Optional[int] = None,
     else:
         _file_checks(report, t, report.num_files, report.table_size_bytes)
     _layout_checks(report, t)
+    _retention_check(report)
 
     if history is None:
         partial = True
@@ -82,8 +84,8 @@ def _file_checks(report: TableReport, t: Thresholds, count: int, size: int) -> N
             risk="OPTIMIZE uses compute and can conflict with some concurrent writes."))
     else:
         add(Finding("FILE_SIZE_BASELINE", "INFO", "File-size baseline collected",
-                    "No small-file heuristic was triggered. This does not prove the table is "
-                    "optimal.", "Track file metrics over time alongside query performance.",
+                    "The file count and average size are within the small-file limits.",
+                    "Track file metrics over time alongside query performance.",
                     evidence, "medium"))
 
 
@@ -99,6 +101,17 @@ def _layout_checks(report: TableReport, t: Thresholds) -> None:
                     "An unpartitioned Delta table is not inherently unhealthy.",
                     "Keep the layout unless workload measurements justify a change.",
                     {"partition_columns": []}, "high"))
+        if (report.liquid_clustering == "no" and size is not None
+                and size >= t.clustering_candidate_bytes):
+            add(Finding(
+                "LIQUID_CLUSTERING_CANDIDATE", "INFO", "Consider liquid clustering",
+                f"The table is {size / 1024 ** 3:.0f} GiB with no partitioning or clustering, so "
+                "selective queries may read more files than needed.",
+                "If queries often filter on the same columns, evaluate liquid clustering on them.",
+                {"table_size_bytes": size, "heuristic_min_bytes": t.clustering_candidate_bytes},
+                "low", caveats="Table metadata does not show how queries filter.",
+                investigate="Check common filters and files pruned in query profiles.",
+                risk="Existing data is reclustered over time, which uses compute."))
     elif size is not None and size < t.partition_min_table_bytes:
         add(Finding(
             "PARTITIONED_SMALL_TABLE", "WARNING", "Partitioned below the guidance size",
@@ -115,6 +128,82 @@ def _layout_checks(report: TableReport, t: Thresholds) -> None:
                     "Partition columns: " + ", ".join(cols) + ". Metadata alone cannot show skew "
                     "or cardinality.", "Assess partition sizes and common query filters.",
                     {"partition_columns": cols}, "high"))
+
+
+def _retention_check(report: TableReport) -> None:
+    days = report.vacuum_retention_days
+    if days is not None and days < 7:
+        report.findings.append(Finding(
+            "SHORT_VACUUM_RETENTION", "WARNING", "VACUUM retention is under 7 days",
+            f"Deleted files are kept for {days:g} days. VACUUM can remove files that time travel, "
+            "slow streams or long-running jobs still need.",
+            "Use at least the 7-day default unless a short retention is intended.",
+            {"retention_days": days}, "high",
+            caveats="Some tables use a short retention on purpose, for example for privacy rules.",
+            investigate="Check the longest-running reader and the time travel you rely on.",
+            risk="A longer retention keeps more files in storage."))
+
+
+def _vacuum_checks(report: TableReport, t: Thresholds, history: List[Commit],
+                   now: datetime) -> None:
+    done = next((c for c in history if c.operation == "VACUUM END" and not c.failed), None)
+    if done:
+        report.last_vacuum = done.timestamp.isoformat() if done.timestamp else "unknown time"
+    if report.vacuum_retention_days is None:
+        report.unavailable.append("VACUUM assessment (retention setting not understood)")
+        return
+    retention = timedelta(days=report.vacuum_retention_days)
+    cutoff = now - retention
+    # The last VACUUM already removed whatever was past retention when it ran.
+    cleaned = done.timestamp - retention if done and done.timestamp else None
+    files = size = 0
+    for c in history:
+        if c.timestamp and c.timestamp <= cutoff and (cleaned is None or c.timestamp > cleaned):
+            m = c.metrics
+            files += int(m.get("numRemovedFiles", m.get("numTargetFilesRemoved", 0)))
+            size += int(m.get("numRemovedBytes", m.get("numTargetBytesRemoved", 0)))
+    if files >= max(t.vacuum_min_removed_files,
+                    t.vacuum_min_removed_ratio * (report.num_files or 0)):
+        amount = f" (at least {size / 1024 ** 3:.1f} GiB)" if size else ""
+        report.findings.append(Finding(
+            "VACUUM_RECOMMENDED", "WARNING", "VACUUM recommended",
+            f"{files:,} replaced files{amount} are past the {report.vacuum_retention_days:g}-day "
+            "retention with no later VACUUM in the inspected history. They may still use storage.",
+            "Preview with VACUUM ... DRY RUN, then run VACUUM if the result is expected.",
+            {"removed_files_past_retention": files, "removed_bytes_reported": size,
+             "retention_days": report.vacuum_retention_days, "last_vacuum": report.last_vacuum},
+            "medium",
+            caveats="Predictive optimization may already handle this, and some environments do "
+                    "not record VACUUM in history.",
+            investigate="Check whether predictive optimization or a scheduled job runs VACUUM.",
+            risk="VACUUM permanently deletes files, so older versions can no longer be read."))
+        return
+    dated = [(c.timestamp, c.version) for c in history if c.timestamp]
+    if dated and dated[-1][0] > cutoff and dated[-1][1]:  # version 0 = full history
+        report.unavailable.append(
+            "VACUUM assessment (inspected history is shorter than retention; "
+            "raise history_limit)")
+
+
+def _clustering_maintenance(report: TableReport, t: Thresholds, history: List[Commit]) -> None:
+    if not report.clustering_columns:
+        return
+    writes = 0
+    for c in history:
+        if c.operation == "OPTIMIZE" and not c.auto:
+            break
+        writes += c.operation in _CHANGES
+    if writes >= t.clustering_max_unoptimized_writes:
+        report.findings.append(Finding(
+            "CLUSTERING_NOT_MAINTAINED", "WARNING", "Clustered table needs OPTIMIZE",
+            f"{writes} writes since the last OPTIMIZE in the inspected history. New data may not "
+            "be clustered until OPTIMIZE runs.",
+            "Schedule OPTIMIZE, or use predictive optimization where it is supported.",
+            {"writes_since_optimize": writes,
+             "heuristic_max_writes": t.clustering_max_unoptimized_writes}, "medium",
+            caveats="Some writes cluster data as they land.",
+            investigate="Check whether predictive optimization is enabled for this table.",
+            risk="OPTIMIZE uses compute."))
 
 
 def _history_checks(report: TableReport, t: Thresholds, history: List[Commit],
@@ -154,6 +243,19 @@ def _history_checks(report: TableReport, t: Thresholds, history: List[Commit],
             investigate="Compare MERGE duration and files rewritten in history.",
             risk="Enabling table features can affect older readers."))
 
+        if report.deletion_vectors is False:
+            add(Finding(
+                "DELETION_VECTORS_OFF", "INFO", "Deletion vectors are off",
+                "MERGE copies many unchanged rows and deletion vectors are not enabled.",
+                "Evaluate deletion vectors, which can avoid rewriting whole files.",
+                {"deletion_vectors": False}, "medium",
+                caveats="The benefit depends on the runtime and the MERGE pattern.",
+                investigate="Check that every reader and writer supports deletion vectors.",
+                risk="Upgrades the table protocol; older clients may lose access."))
+
+    report.commits_inspected = len(history)
+    _vacuum_checks(report, t, history, now)
+    _clustering_maintenance(report, t, history)
     optimizes = [c for c in history if c.operation == "OPTIMIZE"]
     if not optimizes:
         add(Finding(
@@ -165,9 +267,19 @@ def _history_checks(report: TableReport, t: Thresholds, history: List[Commit],
         return
     latest = optimizes[0]  # history is newest first
     when = latest.timestamp.isoformat() if latest.timestamp else "unknown time"
+    report.last_optimize = {"timestamp": when, "version": latest.version, "auto": latest.auto}
     add(Finding("RECENT_OPTIMIZE", "INFO", "OPTIMIZE found in history",
                 f"Latest inspected OPTIMIZE: {when}.", "Avoid scheduling duplicate maintenance.",
                 {"version": latest.version, "timestamp": when}, "high"))
+    zorder = next((c for c in optimizes if c.zorder_columns), None)
+    if zorder:
+        report.zorder_columns = zorder.zorder_columns
+        report.last_zorder = zorder.timestamp.isoformat() if zorder.timestamp else "unknown time"
+        add(Finding("ZORDER_FOUND", "INFO", "Z-order found in history",
+                    f"Z-ordered by {', '.join(zorder.zorder_columns)} at {report.last_zorder}.",
+                    "Confirm the columns still match common query filters.",
+                    {"zorder_columns": zorder.zorder_columns, "version": zorder.version}, "high",
+                    caveats="Data written after that run is not Z-ordered."))
     keys = ("minFileSize", "p25FileSize", "p50FileSize", "p75FileSize", "maxFileSize")
     if all(k in latest.metrics for k in keys) and latest.metrics["p50FileSize"] > 0:
         report.file_distribution = {"source": "latest OPTIMIZE commit", "as_of": when,

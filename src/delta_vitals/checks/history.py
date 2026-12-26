@@ -1,4 +1,5 @@
 """Normalise DESCRIBE HISTORY rows from Spark or the SQL connector."""
+import json
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -10,6 +11,9 @@ class Commit:
     timestamp: Optional[datetime]
     version: Optional[int] = None
     metrics: Dict[str, float] = field(default_factory=dict)
+    zorder_columns: List[str] = field(default_factory=list)
+    auto: bool = False  # OPTIMIZE started by auto compaction
+    failed: bool = False
 
 
 def _number(value: Any) -> Optional[float]:
@@ -17,6 +21,16 @@ def _number(value: Any) -> Optional[float]:
         return float(value)
     except (TypeError, ValueError):
         return None
+
+
+def _columns(value: Any) -> List[str]:
+    """Column lists in operationParameters are JSON text such as '["a","b"]'."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return []
+    return [str(v) for v in value] if isinstance(value, (list, tuple)) else []
 
 
 def _time(value: Any) -> Optional[datetime]:
@@ -37,6 +51,11 @@ def parse_history(rows: List[Dict[str, Any]]) -> List[Commit]:
         raw = row.get("operationMetrics")
         raw = dict(raw) if raw is not None else {}  # connector may return (key, value) pairs
         metrics = {k: n for k, v in raw.items() if (n := _number(v)) is not None}
+        params = row.get("operationParameters")
+        params = dict(params) if params is not None else {}
         commits.append(Commit(str(row.get("operation") or "").upper(), _time(row.get("timestamp")),
-                              row.get("version"), metrics))
+                              row.get("version"), metrics,
+                              _columns(params.get("zOrderBy")),
+                              str(params.get("auto")).lower() == "true",
+                              str(params.get("status")).upper() == "FAILED"))
     return commits

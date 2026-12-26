@@ -14,6 +14,7 @@ from delta_vitals.cli import main
 from delta_vitals.errors import ConfigError, DeltaVitalsError, redact
 from delta_vitals.identifiers import parse, qualified
 from delta_vitals.models import TableReport
+from delta_vitals.renderers.common import metrics
 from delta_vitals.retry import with_retry
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "examples"))
@@ -235,3 +236,115 @@ def test_ai_validation_and_privacy():
     for bad in ("not json", answer("MADE_UP"), "{}"):
         with pytest.raises(DeltaVitalsError):
             explain(report, Provider(bad))
+
+
+def layout(detail, history):
+    class Spark:
+        def sql(self, query, args=None):
+            if query.startswith("DESCRIBE DETAIL"):
+                return Frame([{"format": "delta", "sizeInBytes": GIB, "numFiles": 8, **detail}])
+            if history is None:
+                raise PermissionError("no history")
+            return Frame(history)
+
+    report = HealthChecker(spark=Spark()).scan_table("c.s.t")
+    return report, dict(metrics(report))
+
+
+@pytest.mark.parametrize("detail,expected", [
+    ({"clusteringColumns": ["a", "b"]}, "Yes (a, b)"),
+    ({"clusteringColumns": []}, "No"),
+    ({"clusteringColumns": [], "tableFeatures": ["clustering"]}, "Enabled, but no"),
+    ({}, "unknown")])
+def test_liquid_clustering_line(detail, expected):
+    assert layout(detail, [])[1]["Liquid clustering"].startswith(expected)
+
+
+def test_zorder_and_optimize_lines():
+    def optimize(day, **params):
+        return {"operation": "OPTIMIZE", "timestamp": f"2026-12-{day}T00:00:00Z",
+                "operationParameters": params}
+
+    # Newest first: a later OPTIMIZE without Z-order must not hide the Z-order run.
+    report, rows = layout({}, [optimize(20, zOrderBy="[]", auto="true"),
+                               optimize(10, zOrderBy='["secret_a","secret_b"]', auto="false")])
+    assert rows["Last OPTIMIZE"] == "2026-12-20T00:00:00+00:00 (auto compaction)"
+    assert rows["Z-order"] == "Yes (secret_a, secret_b), last run 2026-12-10T00:00:00+00:00"
+    assert "secret_a" not in json.dumps(build_payload(report))
+
+
+def test_missing_maintenance_is_not_confused_with_missing_history():
+    rows = layout({}, [{"operation": "WRITE"}])[1]
+    assert rows["Z-order"] == rows["Last OPTIMIZE"] == "Not found in the last 1 commits"
+    rows = layout({}, None)[1]
+    assert rows["Z-order"].startswith("unknown") and rows["Last OPTIMIZE"].startswith("unknown")
+
+
+def commit(op, days, version=0, failed=False, **metrics):
+    return Commit(op, NOW - timedelta(days=days), version, metrics, failed=failed)
+
+
+@pytest.mark.parametrize("files,current,days,hit", [
+    (100, 8, 7, True), (99, 8, 7, False), (100, 8, 6.9, False),
+    (200, 1000, 7, True), (199, 1000, 7, False)])
+def test_vacuum_boundaries(files, current, days, hit):
+    for key in ("numRemovedFiles", "numTargetFilesRemoved"):
+        report = analyze_table(table(files=current), now=NOW,
+                               history=[commit("MERGE", days, **{key: files})])
+        assert ("VACUUM_RECOMMENDED" in codes(report)) is hit
+
+
+@pytest.mark.parametrize("vacuum_days,failed,hit", [
+    (10, False, False), (10, True, True), (15, False, True)])
+def test_vacuum_only_counts_files_the_last_run_left(vacuum_days, failed, hit):
+    # Replaced 20 days ago, so removable from day 13 before now.
+    history = [commit("VACUUM END", vacuum_days, failed=failed),
+               commit("WRITE", 20, numRemovedFiles=500)]
+    if vacuum_days == 15:
+        history.reverse()  # order must not matter for the time window
+    report = analyze_table(table(), history=history, now=NOW)
+    assert ("VACUUM_RECOMMENDED" in codes(report)) is hit
+    assert (report.last_vacuum is None) is failed
+
+
+def test_vacuum_says_when_history_is_too_short():
+    def text(version):
+        report = analyze_table(table(), history=[commit("WRITE", 1, version)], now=NOW)
+        return " ".join(report.unavailable)
+
+    assert "VACUUM assessment" in text(50) and "VACUUM assessment" not in text(0)
+
+
+@pytest.mark.parametrize("value,days,short", [
+    ("interval 30 days", 30, False), ("interval 1 week", 7, False),
+    ("INTERVAL 24 HOURS", 1, True), ("interval 2 months", None, False), (None, 7, False)])
+def test_retention_setting(value, days, short):
+    properties = {"delta.deletedFileRetentionDuration": value} if value else {}
+    report, _ = layout({"properties": properties}, [])
+    assert report.vacuum_retention_days == days
+    assert ("SHORT_VACUUM_RETENTION" in codes(report)) is short
+
+
+@pytest.mark.parametrize("writes,auto,hit", [(23, True, False), (24, True, True),
+                                           (24, False, False)])
+def test_clustering_maintenance(writes, auto, hit):
+    history = [Commit("OPTIMIZE", NOW, auto=auto)] + [commit("WRITE", 1)] * writes
+    clustered = analyze_table(table(clustering_columns=["a"]), history=history, now=NOW)
+    assert ("CLUSTERING_NOT_MAINTAINED" in codes(clustered)) is hit
+    assert "CLUSTERING_NOT_MAINTAINED" not in codes(analyze_table(table(), history=history))
+
+
+def test_clustering_candidate():
+    def found(size, state):
+        report = analyze_table(table(size, liquid_clustering=state), history=[])
+        return "LIQUID_CLUSTERING_CANDIDATE" in codes(report)
+
+    assert found(100 * GIB, "no")
+    assert not found(100 * GIB - 1, "no") and not found(100 * GIB, "unknown")
+
+
+@pytest.mark.parametrize("properties,hit", [
+    ({}, True), ({"delta.enableDeletionVectors": "true"}, False), (None, False)])
+def test_deletion_vectors(properties, hit):
+    merges = [{"operation": "MERGE", "operationMetrics": {"numTargetRowsCopied": "100"}}] * 3
+    assert ("DELETION_VECTORS_OFF" in codes(layout({"properties": properties}, merges)[0])) is hit

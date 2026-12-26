@@ -1,97 +1,270 @@
 # delta-vitals
 
-Find Delta tables on Databricks that need attention: too many small files, partitioning that
-doesn't pay off, expensive MERGEs, or unexpected growth.
+Read-only health checks for Delta tables on Databricks, from a notebook or the command line.
 
-delta-vitals runs from a notebook or the command line. It only reads table metadata and never
-changes your tables. Each finding comes with the numbers behind it.
+It scans one table or a whole schema and looks at:
 
-> **Beta.** So far it has been tested only with mocked Spark and SQL clients, not against a live
-> workspace. See [compatibility](docs/compatibility.md).
+- small files
+- when OPTIMIZE and VACUUM last ran, and whether they are due
+- liquid clustering and Z-order columns
+- partitioning on tables that are too small for it
+- frequent small writes and expensive MERGEs
+- table growth between scans (optional)
 
-## Try it without Databricks
+Findings include the numbers they are based on. `diagnose()` also prints suggested SQL, which you
+can review and run yourself. delta-vitals never changes your tables.
 
-From a clone of this repository:
+## Installation
+
+The package isn't on PyPI yet, so install it from source:
 
 ```bash
-pip install -e .
-python examples/demo_offline.py
+git clone https://github.com/Akashsingh310/delta-vitals.git
+cd delta-vitals
+pip install ".[sql]"
 ```
 
-This scans made-up tables and writes an HTML and a JSON report. There is also a
-[sample report](docs/sample/demo-report.html) in the repo.
-
-## Use it in a notebook
-
-The package isn't on PyPI yet, so build the wheel and upload it to a volume:
+For a Databricks notebook, build a wheel and upload it to a Unity Catalog volume:
 
 ```bash
 pip install build
-python -m build --wheel
+python -m build --wheel    # creates dist/delta_vitals-0.7.0-py3-none-any.whl
 ```
 
 ```python
-%pip install /Volumes/<catalog>/<schema>/<volume>/delta_vitals-0.5.1-py3-none-any.whl
+%pip install /Volumes/<catalog>/<schema>/<volume>/delta_vitals-0.7.0-py3-none-any.whl
 dbutils.library.restartPython()
 ```
 
-Check a single table:
+## Quick start
+
+### In a notebook
 
 ```python
 from delta_vitals import diagnose
 
-diagnose("main.sales.orders")
+diagnose("main.sales.orders")    # one table
+diagnose("main.sales")           # every table in a schema
 ```
 
-Or scan a schema and save the report:
+To save or display a report:
 
 ```python
 from delta_vitals import HealthChecker
 
 report = HealthChecker(spark=spark).scan("main.sales")
-report.show()
 displayHTML(report.to_html())
 report.to_json("/tmp/delta-vitals-report.json")
 ```
 
-## Use it from the command line
+### On the command line
 
-The CLI connects through a SQL warehouse:
+The CLI connects through a SQL warehouse. See [authentication](docs/auth.md) for other options.
 
 ```bash
-pip install ".[sql]"
-
 export DATABRICKS_SERVER_HOSTNAME=...
 export DATABRICKS_HTTP_PATH=...
 export DATABRICKS_CLIENT_ID=...
 export DATABRICKS_CLIENT_SECRET=...
 
+delta-vitals scan --table main.sales.orders
 delta-vitals scan --schema main.sales --format html --output report.html
-delta-vitals scan --table main.sales.orders --history snapshots.json --fail-on attention
 ```
 
-Exit codes: `0` success, `1` the scan failed or a table could not be read, `2` a table reached
-the `--fail-on` level.
+### Without Databricks
 
-## AI explanations (optional)
+The demo scans made-up tables and writes an HTML and a JSON report:
 
-`diagnose("main.sales.orders", ai=True)` asks Databricks `ai_gen()` to explain the findings. Pass
-`endpoint="name"` to use your own serving endpoint. Only metrics and findings are sent, without
-row data or table and column names. Model charges may apply.
+```bash
+python examples/demo_offline.py
+```
+
+## Example output
+
+From `diagnose("main.sales.orders")` on the demo data, shortened:
+
+```text
+main.sales.orders [NEEDS_ATTENTION]
+  Size: 6.0 GiB
+  Files: 4,200
+  Average file: 1.5 MiB
+  Partitioned by: order_date
+  Liquid clustering: No
+  Z-order: Not found in the last 6 commits
+  Last OPTIMIZE: Not found in the last 6 commits
+  Last VACUUM: Not found in the last 6 commits
+  [HIGH] Possible small-file accumulation (SMALL_FILE_SIGNAL, confidence: medium)
+      4,200 files average 1.5 MiB. This can add file-management and query-planning
+      overhead, depending on workload and layout.
+  [WARNING] VACUUM recommended (VACUUM_RECOMMENDED, confidence: medium)
+      1,500 replaced files (at least 3.0 GiB) are past the 7-day retention with no
+      later VACUUM in the inspected history. They may still use storage.
+
+Suggested SQL (not executed):
+  OPTIMIZE `main`.`sales`.`orders`;
+
+Suggested SQL (not executed):
+  VACUUM `main`.`sales`.`orders` DRY RUN;
+```
+
+There is also a full [sample report](docs/sample/demo-report.html). Download it and open it in a
+browser.
+
+## Recommendations
+
+| Finding | Severity | When it appears |
+|---|---|---|
+| Possible small-file accumulation | WARNING or HIGH | 10+ files averaging under 16 MiB |
+| VACUUM recommended | WARNING | 100+ replaced files past retention, at least 20% of the current file count |
+| VACUUM retention is under 7 days | WARNING | The table property is set below the default |
+| Clustered table needs OPTIMIZE | WARNING | 24+ writes since the last OPTIMIZE |
+| Partitioned below the guidance size | WARNING | Partitioned table under 1 TiB |
+| Frequent small writes | WARNING | 24+ writes under 16 MiB in 24 hours |
+| MERGE rewrites many unchanged rows | WARNING | 3+ MERGEs copying a median of 10+ rows per changed row |
+| Consider liquid clustering | INFO | 100+ GiB with no partitioning or clustering |
+| Deletion vectors are off | INFO | MERGE rewrites many rows and the feature is off |
+
+You can change the limits in the config. [Health checks](docs/checks.md) lists every check and its
+usual false positives.
+
+Each table also gets an overall status:
+
+| Status | Meaning |
+|---|---|
+| `NEEDS_ATTENTION` | At least one HIGH finding |
+| `REVIEW` | At least one WARNING |
+| `PARTIAL` | Some evidence was missing, for example table history |
+| `OK` | No HIGH or WARNING finding |
+| `ERROR` | The table could not be read |
+
+## Commands
+
+### `delta-vitals scan`
+
+```text
+delta-vitals scan (--schema CATALOG.SCHEMA | --table CATALOG.SCHEMA.TABLE) [OPTIONS]
+
+  --format text|json|html       Output format (default: text)
+  --output FILE                 Write to a file (JSON unless --format is html)
+  --config FILE                 JSON file with thresholds and limits
+  --history FILE                Snapshot file for tracking growth between scans
+  --max-tables N                Most tables to scan (default: 500)
+  --fail-on review|attention    Exit with code 2 if a table reaches this status
+```
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Success |
+| `1` | The scan failed, or a table could not be read |
+| `2` | A table reached the `--fail-on` level |
+
+Use `--fail-on` to fail a scheduled job or CI pipeline when a table needs work.
+
+### `diagnose()`
+
+```python
+diagnose(name, ai=False, endpoint="", config=None)
+```
+
+`diagnose()` prints a full report with suggested SQL when it is the last line of a cell. The result
+is also a normal dictionary, so you can use it in code.
+
+With `ai=True`, Databricks `ai_gen()` explains the findings. Pass `endpoint="name"` to use your own
+serving endpoint. Only metrics and findings are sent, without row data or table and column names.
+Model charges may apply.
+
+## Configuration
+
+Put the settings you want to change in a JSON file and pass it with `--config`:
+
+```json
+{
+  "history_limit": 1000,
+  "max_tables": 200,
+  "thresholds": {
+    "small_file_bytes": 33554432,
+    "vacuum_min_removed_files": 500,
+    "clustering_candidate_bytes": 53687091200
+  }
+}
+```
+
+In a notebook:
+
+```python
+from delta_vitals import Config, Thresholds, diagnose
+
+config = Config(history_limit=1000, thresholds=Thresholds(vacuum_min_removed_files=500))
+diagnose("main.sales.orders", config=config)
+```
+
+`history_limit` sets how many commits are read (default: 100). Raise it for busy tables, because
+Z-order, OPTIMIZE and VACUUM are only found in the commits that are read. All settings and defaults
+are in [config.py](src/delta_vitals/config.py).
 
 ## How it works
 
 ![Architecture](docs/images/architecture.png)
 
-## Documentation
+1. Lists tables from `information_schema`, or `SHOW TABLES` when that isn't available
+2. Runs `DESCRIBE DETAIL` for size, file count, partitioning, clustering and table properties
+3. Runs `DESCRIBE HISTORY` for recent writes, MERGE, OPTIMIZE, Z-order and VACUUM
+
+The rules in `checks/` turn this into findings. The scan reads no rows from your tables, and only `SELECT`, `SHOW`
+and `DESCRIBE` statements can be sent. See [security and privacy](docs/security.md).
+
+## Requirements
+
+- Python 3.9 or later
+- A Databricks notebook, or a SQL warehouse for the command line
+- `SELECT` on the tables you scan; see [permissions](docs/permissions.md)
+
+## Development
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+Run the same checks as CI. They don't need Databricks:
+
+```bash
+ruff check .
+mypy
+pytest -q
+python -m build
+```
+
+To test every supported Python version with [uv](https://docs.astral.sh/uv/):
+
+```bash
+for v in 3.9 3.10 3.11 3.12; do
+  uv run --no-project --isolated --python $v --with-editable ".[dev]" python -m pytest -q
+done
+```
+
+The two integration tests are skipped unless you point them at a real schema. Set the connection
+variables from [Quick start](#on-the-command-line) first:
+
+```bash
+pip install -e ".[sql]"
+DELTA_VITALS_IT_SCHEMA=your_catalog.your_schema pytest tests/integration
+```
+
+## More documentation
 
 - [Health checks and thresholds](docs/checks.md)
 - [Authentication](docs/auth.md) and [permissions](docs/permissions.md)
-- [Security and privacy](docs/security.md)
 - [Architecture](docs/architecture.md)
 - [Compatibility](docs/compatibility.md)
 - [Troubleshooting](docs/troubleshooting.md)
+- [Changelog](CHANGELOG.md)
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Released under the [MIT License](LICENSE).
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)

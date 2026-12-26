@@ -28,6 +28,8 @@ class DemoSpark:
         "payroll": None,  # permission denied
     }
 
+    clustering = {"events": ["event_date"]}
+
     def sql(self, query, args=None):
         if "information_schema" in query:
             rows = [{"table_name": n, "table_type": "MANAGED", "data_source_format": "DELTA"}
@@ -40,7 +42,8 @@ class DemoSpark:
         size, files, partitions = self.tables[name]
         if query.startswith("DESCRIBE DETAIL"):
             return Frame([{"format": "delta", "id": name, "sizeInBytes": size, "numFiles": files,
-                           "partitionColumns": partitions, "clusteringColumns": []}])
+                           "partitionColumns": partitions,
+                           "clusteringColumns": self.clustering.get(name, [])}])
         if name == "events":
             return Frame([{"operation": "STREAMING UPDATE",
                            "timestamp": NOW - timedelta(minutes=20 * i),
@@ -51,10 +54,14 @@ class DemoSpark:
                          p75FileSize=135, maxFileSize=160)
             return Frame([{"operation": "OPTIMIZE", "version": 7,
                            "timestamp": NOW - timedelta(days=2),
+                           "operationParameters": {"zOrderBy": '["customer_id"]'},
                            "operationMetrics": {k: str(v * MIB) for k, v in sizes.items()}}])
-        return Frame([{"operation": "MERGE", "timestamp": NOW - timedelta(hours=i),
-                       "operationMetrics": {"numTargetRowsCopied": "900000",
-                                            "numTargetRowsUpdated": "4000"}} for i in range(5)])
+        old = {"operation": "WRITE", "version": 1, "timestamp": NOW - timedelta(days=20),
+               "operationMetrics": {"numRemovedFiles": "1500", "numRemovedBytes": str(3 * GIB)}}
+        merges = [{"operation": "MERGE", "timestamp": NOW - timedelta(hours=i),
+                   "operationMetrics": {"numTargetRowsCopied": "900000",
+                                        "numTargetRowsUpdated": "4000"}} for i in range(5)]
+        return Frame(merges + [old])
 
 
 if __name__ == "__main__":
