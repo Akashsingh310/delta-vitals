@@ -4,7 +4,7 @@ from delta_vitals.models import TableReport
 
 def test_small_file_signal():
     report = TableReport(full_name="main.sales.orders",
-                         table_size_bytes=30 * 1024 * 1024, num_files=20)
+                         table_size_bytes=200 * 1024 * 1024, num_files=20)
     result = analyze_table(report)
     assert result.status == "REVIEW"
     assert any(x.code == "SMALL_FILE_SIGNAL" for x in result.findings)

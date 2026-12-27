@@ -4,7 +4,7 @@
 |---|---|
 | Missing environment variables | Set the variables in docs/auth.md |
 | Cannot list catalog.schema | Check the name and USE CATALOG / USE SCHEMA |
-| Status PARTIAL | See "history error" under Unavailable |
+| Status PARTIAL | See Unavailable: a "history error" is usually permissions; for "VACUUM assessment", raise `history_limit` (busy tables may need 1000 or more) |
 | Many skipped objects | Views and non-Delta tables are skipped; reasons are listed |
 | `tables_truncated` above 0 | Raise `--max-tables` |
 | Slow scan | Two metadata queries per table; in notebooks set `max_workers` to 4 |

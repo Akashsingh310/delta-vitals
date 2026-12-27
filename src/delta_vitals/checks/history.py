@@ -15,6 +15,7 @@ class Commit:
     zorder_columns: List[str] = field(default_factory=list)
     auto: bool = False  # OPTIMIZE started by auto compaction
     failed: bool = False
+    retain_days: Optional[float] = None  # VACUUM ... RETAIN, recorded on VACUUM START
 
 
 def _number(value: Any) -> Optional[float]:
@@ -25,14 +26,32 @@ def _number(value: Any) -> Optional[float]:
     return number if math.isfinite(number) else None
 
 
+def _decode(value: Any) -> Any:
+    """Without PyArrow, the SQL connector returns arrays and maps as JSON text."""
+    if not isinstance(value, str):
+        return value
+    return json.loads(value) if value.strip() else None
+
+
+def as_list(value: Any) -> List[str]:
+    value = _decode(value)
+    if isinstance(value, (str, dict)):
+        raise ValueError("Expected a list")
+    # The connector may also return numpy arrays, so avoid truth tests.
+    return [] if value is None else [str(v) for v in value]
+
+
+def as_dict(value: Any) -> Dict[str, Any]:
+    value = _decode(value)
+    return {} if value is None else dict(value)  # may be (key, value) pairs
+
+
 def _columns(value: Any) -> List[str]:
     """Column lists in operationParameters are JSON text such as '["a","b"]'."""
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except ValueError:
-            return []
-    return [str(v) for v in value] if isinstance(value, (list, tuple)) else []
+    try:
+        return as_list(value)
+    except (TypeError, ValueError):
+        return []
 
 
 def _time(value: Any) -> Optional[datetime]:
@@ -50,14 +69,14 @@ def _time(value: Any) -> Optional[datetime]:
 def parse_history(rows: List[Dict[str, Any]]) -> List[Commit]:
     commits = []
     for row in rows:
-        raw = row.get("operationMetrics")
-        raw = dict(raw) if raw is not None else {}  # connector may return (key, value) pairs
+        raw = as_dict(row.get("operationMetrics"))
         metrics = {k: n for k, v in raw.items() if (n := _number(v)) is not None}
-        params = row.get("operationParameters")
-        params = dict(params) if params is not None else {}
+        params = as_dict(row.get("operationParameters"))
+        retain = _number(params.get("specifiedRetentionMillis"))
         commits.append(Commit(str(row.get("operation") or "").upper(), _time(row.get("timestamp")),
                               row.get("version"), metrics,
                               _columns(params.get("zOrderBy")),
                               str(params.get("auto")).lower() == "true",
-                              str(params.get("status")).upper() == "FAILED"))
+                              str(params.get("status")).upper() == "FAILED",
+                              None if retain is None else retain / 86_400_000))
     return commits

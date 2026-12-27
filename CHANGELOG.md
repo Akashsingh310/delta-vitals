@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.1
+### Fixed
+- The command line marked every table as ERROR when PyArrow was not installed, because the SQL
+  connector then returns arrays and maps as JSON text.
+- AI explanations accept replies from reasoning models, extra keys and reworded causes. Only causes
+  tied to a real finding are shown.
+- VACUUM is no longer recommended for files already removed by a run with a shorter `RETAIN`.
+### Changed
+- Tables under 128 MiB with fewer than 1,000 files no longer get a small-file warning. The new
+  `small_file_min_table_bytes` threshold controls this.
+- A table is `PARTIAL` instead of `OK` when too few commits were read to judge VACUUM.
+
 ## 1.1.0
 - `HealthChecker()` finds the active Spark session in a notebook, as `diagnose()` does. Without one
   it still uses the SQL warehouse. `spark=` and `connection="sql"` override this.

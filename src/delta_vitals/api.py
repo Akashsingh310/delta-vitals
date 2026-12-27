@@ -2,7 +2,7 @@
 import re
 from typing import Any, Dict, List
 
-from .ai import explain
+from .ai import explain, reply_text
 from .checker import HealthChecker, active_spark
 from .errors import safe_message
 from .identifiers import parse, qualified
@@ -23,9 +23,7 @@ class AiProvider:
     def complete(self, system: str, prompt: str) -> str:
         rows = self.spark.sql(f"SELECT {self.call} AS answer",
                               args={"p": system + "\n\n" + prompt}).collect()
-        text = str(rows[0]["answer"])
-        start, end = text.find("{"), text.rfind("}")  # drop any text around the JSON
-        return text[start:end + 1] if start >= 0 else text
+        return reply_text(rows[0]["answer"])
 
 
 def _add_advice(data: Dict[str, Any], provider: AiProvider) -> None:

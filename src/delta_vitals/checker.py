@@ -8,7 +8,7 @@ from typing import Any, Optional
 
 from .adapters import Adapter, SparkAdapter, TableRef, make_sql_adapter
 from .checks import analyze_table
-from .checks.history import parse_history
+from .checks.history import as_dict, as_list, parse_history
 from .config import Config
 from .errors import classify, safe_message
 from .identifiers import parse, qualified
@@ -19,20 +19,15 @@ from .snapshots import SnapshotStore
 log = logging.getLogger("delta_vitals")
 
 
-def _strings(value: Any) -> list:
-    # The SQL connector may return arrays as numpy arrays, so avoid truth tests.
-    return [] if value is None else [str(v) for v in value]
-
-
 def _int(value: Any) -> Optional[int]:
     return None if value is None else int(value)
 
 
 def _liquid_clustering(detail: dict) -> str:
     columns, features = detail.get("clusteringColumns"), detail.get("tableFeatures")
-    if _strings(columns):
+    if as_list(columns):
         return "yes"
-    if "clustering" in _strings(features):
+    if "clustering" in as_list(features):
         return "enabled_no_keys"
     # Older runtimes return neither field, which is not the same as "no".
     return "unknown" if columns is None and features is None else "no"
@@ -103,13 +98,13 @@ class HealthChecker:
             if fmt.lower() != "delta":
                 raise _NotDelta(f"format is {fmt}, not Delta")
             raw = detail.get("properties")
-            properties = {} if raw is None else dict(raw)
+            properties = as_dict(raw)
             report = TableReport(
                 full_name=display, format=fmt,
                 table_size_bytes=_int(detail.get("sizeInBytes")),
                 num_files=_int(detail.get("numFiles")),
-                partition_columns=_strings(detail.get("partitionColumns")),
-                clustering_columns=_strings(detail.get("clusteringColumns")),
+                partition_columns=as_list(detail.get("partitionColumns")),
+                clustering_columns=as_list(detail.get("clusteringColumns")),
                 liquid_clustering=_liquid_clustering(detail),
                 vacuum_retention_days=_retention_days(
                     properties.get("delta.deletedFileRetentionDuration")),
