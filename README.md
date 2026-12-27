@@ -16,15 +16,21 @@ can review and run yourself. delta-vitals never changes your tables.
 
 ## Installation
 
-The package isn't on PyPI yet, so install it from source:
+In a Databricks notebook:
 
-```bash
-git clone https://github.com/Akashsingh310/delta-vitals.git
-cd delta-vitals
-pip install ".[sql]"
+```python
+%pip install delta-vitals
+dbutils.library.restartPython()
 ```
 
-For a Databricks notebook, build a wheel and upload it to a Unity Catalog volume:
+For the command line, include the SQL warehouse connector:
+
+```bash
+pip install "delta-vitals[sql]"
+```
+
+If your workspace can't reach PyPI, build a wheel from a clone of the
+[repository](https://github.com/Akashsingh310/delta-vitals) and upload it to a Unity Catalog volume:
 
 ```bash
 pip install build
@@ -59,7 +65,7 @@ report.to_json("/tmp/delta-vitals-report.json")
 
 ### On the command line
 
-The CLI connects through a SQL warehouse. See [authentication](docs/auth.md) for other options.
+The CLI connects through a SQL warehouse. See [authentication](https://github.com/Akashsingh310/delta-vitals/blob/main/docs/auth.md) for other options.
 
 ```bash
 export DATABRICKS_SERVER_HOSTNAME=...
@@ -124,7 +130,7 @@ browser.
 | Consider liquid clustering | INFO | 100+ GiB with no partitioning or clustering |
 | Deletion vectors are off | INFO | MERGE rewrites many rows and the feature is off |
 
-You can change the limits in the config. [Health checks](docs/checks.md) lists every check and its
+You can change the limits in the config. [Health checks](https://github.com/Akashsingh310/delta-vitals/blob/main/docs/checks.md) lists every check and its
 usual false positives.
 
 Each table also gets an overall status:
@@ -200,24 +206,24 @@ diagnose("main.sales.orders", config=config)
 
 `history_limit` sets how many commits are read (default: 100). Raise it for busy tables, because
 Z-order, OPTIMIZE and VACUUM are only found in the commits that are read. All settings and defaults
-are in [config.py](src/delta_vitals/config.py).
+are in [config.py](https://github.com/Akashsingh310/delta-vitals/blob/main/src/delta_vitals/config.py).
 
 ## How it works
 
-![Architecture](docs/images/architecture.png)
+![Architecture](https://raw.githubusercontent.com/Akashsingh310/delta-vitals/main/docs/images/architecture.png)
 
 1. Lists tables from `information_schema`, or `SHOW TABLES` when that isn't available
 2. Runs `DESCRIBE DETAIL` for size, file count, partitioning, clustering and table properties
 3. Runs `DESCRIBE HISTORY` for recent writes, MERGE, OPTIMIZE, Z-order and VACUUM
 
 The rules in `checks/` turn this into findings. The scan reads no rows from your tables, and only `SELECT`, `SHOW`
-and `DESCRIBE` statements can be sent. See [security and privacy](docs/security.md).
+and `DESCRIBE` statements can be sent. See [security and privacy](https://github.com/Akashsingh310/delta-vitals/blob/main/docs/security.md).
 
 ## Requirements
 
 - Python 3.9 or later
 - A Databricks notebook, or a SQL warehouse for the command line
-- `SELECT` on the tables you scan; see [permissions](docs/permissions.md)
+- `SELECT` on the tables you scan; see [permissions](https://github.com/Akashsingh310/delta-vitals/blob/main/docs/permissions.md)
 
 ## Development
 
@@ -254,17 +260,17 @@ DELTA_VITALS_IT_SCHEMA=your_catalog.your_schema pytest tests/integration
 
 ## More documentation
 
-- [Health checks and thresholds](docs/checks.md)
-- [Authentication](docs/auth.md) and [permissions](docs/permissions.md)
-- [Architecture](docs/architecture.md)
-- [Compatibility](docs/compatibility.md)
-- [Troubleshooting](docs/troubleshooting.md)
-- [Changelog](CHANGELOG.md)
+- [Health checks and thresholds](https://github.com/Akashsingh310/delta-vitals/blob/main/docs/checks.md)
+- [Authentication](https://github.com/Akashsingh310/delta-vitals/blob/main/docs/auth.md) and [permissions](https://github.com/Akashsingh310/delta-vitals/blob/main/docs/permissions.md)
+- [Architecture](https://github.com/Akashsingh310/delta-vitals/blob/main/docs/architecture.md)
+- [Compatibility](https://github.com/Akashsingh310/delta-vitals/blob/main/docs/compatibility.md)
+- [Troubleshooting](https://github.com/Akashsingh310/delta-vitals/blob/main/docs/troubleshooting.md)
+- [Changelog](https://github.com/Akashsingh310/delta-vitals/blob/main/CHANGELOG.md)
 
 ## Contributing
 
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Contributions are welcome. See [CONTRIBUTING.md](https://github.com/Akashsingh310/delta-vitals/blob/main/CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/Akashsingh310/delta-vitals/blob/main/LICENSE)
