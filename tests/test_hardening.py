@@ -1,6 +1,8 @@
 """Regression tests for security and robustness fixes."""
 import json
+import sys
 import threading
+import types
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -193,3 +195,35 @@ def test_failed_snapshot_save_leaves_no_temp_file(tmp_path):
     with pytest.raises(TypeError):
         store.save()
     assert list(tmp_path.iterdir()) == []
+
+
+def fake_pyspark(monkeypatch, get_session):
+    session = type("SparkSession", (), {"getActiveSession": staticmethod(get_session)})
+    module = types.ModuleType("pyspark.sql")
+    module.SparkSession = session  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "pyspark", types.ModuleType("pyspark"))
+    monkeypatch.setitem(sys.modules, "pyspark.sql", module)
+
+
+def test_checker_finds_the_active_session(monkeypatch):
+    fake_pyspark(monkeypatch, DemoSpark)
+    assert HealthChecker().scan("main.sales").execution_mode == "spark"
+    assert HealthChecker(connection="spark").scan("main.sales").tables
+    assert diagnose("main.sales")["tables"]
+    mine = DemoSpark()
+    assert HealthChecker(spark=mine)._spark is mine
+    assert HealthChecker(connection="sql")._spark is None
+
+
+def _fails():
+    raise RuntimeError("no session support")
+
+
+@pytest.mark.parametrize("get_session", [lambda: None, _fails])
+def test_checker_without_a_session_uses_sql(monkeypatch, get_session):
+    fake_pyspark(monkeypatch, get_session)
+    monkeypatch.delenv("DATABRICKS_SERVER_HOSTNAME", raising=False)
+    with pytest.raises(ConfigError, match="Missing environment"):
+        HealthChecker().scan("main.sales")
+    with pytest.raises(ValueError, match="No active Spark session"):
+        HealthChecker(connection="spark")

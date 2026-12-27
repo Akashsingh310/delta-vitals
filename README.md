@@ -34,11 +34,11 @@ If your workspace can't reach PyPI, build a wheel from a clone of the
 
 ```bash
 pip install build
-python -m build --wheel    # creates dist/delta_vitals-1.0.0-py3-none-any.whl
+python -m build --wheel    # creates dist/delta_vitals-1.1.0-py3-none-any.whl
 ```
 
 ```python
-%pip install /Volumes/<catalog>/<schema>/<volume>/delta_vitals-1.0.0-py3-none-any.whl
+%pip install /Volumes/<catalog>/<schema>/<volume>/delta_vitals-1.1.0-py3-none-any.whl
 dbutils.library.restartPython()
 ```
 
@@ -58,7 +58,7 @@ To save or display a report:
 ```python
 from delta_vitals import HealthChecker
 
-report = HealthChecker(spark=spark).scan("main.sales")
+report = HealthChecker().scan("main.sales")
 displayHTML(report.to_html())
 report.to_json("/tmp/delta-vitals-report.json")
 ```

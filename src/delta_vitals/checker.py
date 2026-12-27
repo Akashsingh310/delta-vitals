@@ -49,10 +49,19 @@ def _retention_days(value: Any) -> Optional[float]:
     return float(match[1]) * {"hour": 1 / 24, "day": 1, "week": 7}[match[2].lower()]
 
 
+def active_spark() -> Any:
+    """The notebook's Spark session, or None outside Spark."""
+    try:
+        from pyspark.sql import SparkSession
+        return SparkSession.getActiveSession()
+    except Exception:  # not installed, or not usable here
+        return None
+
+
 class HealthChecker:
     """Read-only checker.
 
-    Notebook:  HealthChecker(spark=spark)
+    Notebook:  HealthChecker()                   # finds the active Spark session
     External:  HealthChecker(connection="sql")   # reads DATABRICKS_* variables
     """
 
@@ -61,8 +70,10 @@ class HealthChecker:
                  snapshot_path: Optional[str] = None):
         if connection not in ("auto", "sql", "spark"):
             raise ValueError("connection must be 'auto', 'sql' or 'spark'")
-        if connection == "spark" and spark is None and adapter is None:
-            raise ValueError("connection='spark' requires spark=spark")
+        if spark is None and adapter is None and connection != "sql":
+            spark = active_spark()
+            if spark is None and connection == "spark":
+                raise ValueError("No active Spark session found; pass spark=spark")
         self.config = config or Config()
         self.snapshot_path = snapshot_path
         self._connection = connection
