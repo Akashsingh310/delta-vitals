@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0
+- `HealthChecker()` finds the active Spark session in a notebook, as `diagnose()` does. Without one
+  it still uses the SQL warehouse. `spark=` and `connection="sql"` override this.
+
 ## 1.0.0
 ### Security
 - `DatabricksServingProvider` no longer follows redirects, which could send the bearer token to

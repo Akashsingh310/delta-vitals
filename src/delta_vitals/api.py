@@ -3,7 +3,7 @@ import re
 from typing import Any, Dict, List
 
 from .ai import explain
-from .checker import HealthChecker
+from .checker import HealthChecker, active_spark
 from .errors import safe_message
 from .identifiers import parse, qualified
 from .models import Finding, ScanReport, TableReport
@@ -112,14 +112,6 @@ def suggest_sql(table: Dict[str, Any], name: str) -> List[Dict[str, str]]:
     return out
 
 
-def _active_spark() -> Any:
-    try:
-        from pyspark.sql import SparkSession
-    except ImportError:
-        return None
-    return SparkSession.getActiveSession()
-
-
 def diagnose(name: str, spark: Any = None, ai: bool = False,
              endpoint: str = "", **options: Any) -> Diagnosis:
     """Diagnose catalog.schema.table, or every table in catalog.schema."""
@@ -129,7 +121,7 @@ def diagnose(name: str, spark: Any = None, ai: bool = False,
     except ValueError:
         parse(name, 3)
         is_schema = False
-    spark = spark or _active_spark()
+    spark = spark or active_spark()
     ai = ai or bool(endpoint)
     if ai and spark is None:
         raise ValueError("AI explanations need a Spark session")
