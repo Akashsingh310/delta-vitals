@@ -1,6 +1,10 @@
 """Thresholds and scan settings. All thresholds can be overridden."""
 import json
+import math
 from dataclasses import dataclass, field, fields
+from numbers import Integral, Real
+
+from .errors import ConfigError
 
 MIB = 1024 ** 2
 GIB = 1024 ** 3
@@ -26,6 +30,10 @@ class Thresholds:
     growth_warning_pct: float = 50.0
     growth_min_bytes: int = GIB
 
+    def __post_init__(self):
+        for f in fields(self):
+            _number(f.name, getattr(self, f.name), Real)
+
 
 @dataclass
 class Config:
@@ -38,21 +46,36 @@ class Config:
     statement_timeout_seconds: int = 120
 
     def __post_init__(self):
-        if min(self.max_tables, self.history_limit, self.max_workers) < 1 or self.retries < 0:
-            raise ValueError("max_tables, history_limit, max_workers must be >= 1; retries >= 0")
+        for name in ("max_tables", "history_limit", "max_workers", "retries",
+                     "statement_timeout_seconds"):
+            _number(name, getattr(self, name), Integral)
+        _number("backoff_seconds", self.backoff_seconds, Real)
+        if min(self.max_tables, self.history_limit, self.max_workers) < 1:
+            raise ValueError("max_tables, history_limit and max_workers must be >= 1")
 
     @classmethod
     def from_file(cls, path: str) -> "Config":
         with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
-        raw = data.pop("thresholds", {})
+            try:
+                data = json.load(handle)
+            except ValueError as exc:
+                raise ConfigError(f"Config file {path} is not valid JSON: {exc}") from exc
+        raw = data.pop("thresholds", {}) if isinstance(data, dict) else None
+        if not isinstance(raw, dict):
+            raise ConfigError("The config file and its thresholds must be JSON objects")
         _check(cls, data)
         _check(Thresholds, raw)
         return cls(thresholds=Thresholds(**raw), **data)
 
 
+def _number(name, value, kind):
+    if isinstance(value, bool) or not isinstance(value, kind) or not (
+            math.isfinite(value) and value >= 0):
+        expected = "a whole number" if kind is Integral else "a number"
+        raise ValueError(f"{name} must be {expected} >= 0, got {value!r}")
+
+
 def _check(kind, data):
-    from .errors import ConfigError
     unknown = set(data) - {f.name for f in fields(kind)}
     if unknown:
         raise ConfigError(f"Unknown config keys: {', '.join(sorted(unknown))}")

@@ -1,4 +1,5 @@
 """Shared read-only query logic. Subclasses only implement `_query`."""
+import re
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
@@ -6,6 +7,8 @@ from ..errors import SchemaError, classify, safe_message
 from ..identifiers import qualified
 
 _READ_PREFIXES = ("SELECT ", "SHOW ", "DESCRIBE ")
+_QUOTED_IDENTIFIER = re.compile(r"`(?:``|[^`])*`")
+_UNSAFE = re.compile(r"[;'\"`]|--|/\*")
 
 
 @dataclass
@@ -22,10 +25,19 @@ class Adapter:
         raise NotImplementedError
 
     def query(self, sql: str, params: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
-        # Defence in depth: every statement leaving this library must be a read.
-        if not sql.lstrip().upper().startswith(_READ_PREFIXES) or ";" in _outside_quotes(sql):
-            raise RuntimeError("Blocked a non read-only statement")
+        self._check(sql)
         return self._query(sql, params)
+
+    @staticmethod
+    def _check(sql: str) -> None:
+        """Defence in depth: every statement leaving this library must be a single read.
+
+        Values are bound as parameters, so string literals and comments are never needed. Blocking
+        them means a quote cannot hide a second statement from this check.
+        """
+        rest = _QUOTED_IDENTIFIER.sub("", sql)
+        if not sql.lstrip().upper().startswith(_READ_PREFIXES) or _UNSAFE.search(rest):
+            raise RuntimeError("Blocked a non read-only statement")
 
     def list_tables(self, catalog: str, schema: str) -> List[TableRef]:
         # information_schema gives types up front, so views are skipped without DESCRIBE.
@@ -70,8 +82,3 @@ class Adapter:
 
     def close(self) -> None:
         pass
-
-
-def _outside_quotes(sql: str) -> str:
-    """Return SQL with backtick-quoted identifiers removed."""
-    return "".join(sql.split("`")[::2])

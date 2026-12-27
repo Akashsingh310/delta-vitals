@@ -1,5 +1,6 @@
 """Normalise DESCRIBE HISTORY rows from Spark or the SQL connector."""
 import json
+import math
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -18,9 +19,10 @@ class Commit:
 
 def _number(value: Any) -> Optional[float]:
     try:
-        return float(value)
-    except (TypeError, ValueError):
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
         return None
+    return number if math.isfinite(number) else None
 
 
 def _columns(value: Any) -> List[str]:

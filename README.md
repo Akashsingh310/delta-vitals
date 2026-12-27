@@ -28,11 +28,11 @@ For a Databricks notebook, build a wheel and upload it to a Unity Catalog volume
 
 ```bash
 pip install build
-python -m build --wheel    # creates dist/delta_vitals-0.7.0-py3-none-any.whl
+python -m build --wheel    # creates dist/delta_vitals-1.0.0-py3-none-any.whl
 ```
 
 ```python
-%pip install /Volumes/<catalog>/<schema>/<volume>/delta_vitals-0.7.0-py3-none-any.whl
+%pip install /Volumes/<catalog>/<schema>/<volume>/delta_vitals-1.0.0-py3-none-any.whl
 dbutils.library.restartPython()
 ```
 
@@ -107,7 +107,7 @@ Suggested SQL (not executed):
   VACUUM `main`.`sales`.`orders` DRY RUN;
 ```
 
-There is also a full [sample report](docs/sample/demo-report.html). Download it and open it in a
+To see a full HTML report, run `python examples/demo_offline.py` and open `demo-report.html` in a
 browser.
 
 ## Recommendations
@@ -239,7 +239,7 @@ python -m build
 To test every supported Python version with [uv](https://docs.astral.sh/uv/):
 
 ```bash
-for v in 3.9 3.10 3.11 3.12; do
+for v in 3.9 3.10 3.11 3.12 3.13 3.14; do
   uv run --no-project --isolated --python $v --with-editable ".[dev]" python -m pytest -q
 done
 ```

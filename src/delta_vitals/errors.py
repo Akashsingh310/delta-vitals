@@ -3,8 +3,12 @@ import re
 
 _SECRET_PATTERNS = [
     re.compile(r"dapi[a-zA-Z0-9\-]{16,}"),
-    re.compile(r"(?i)bearer\s+[a-z0-9._\-]+"),
-    re.compile(r"(?i)((?:access_token|token|password|pwd|client_secret|secret|sig)\s*[=:]\s*)[^\s;&,'\"]+"),
+    re.compile(r"dose[a-f0-9]{28,}"),  # Databricks OAuth secret
+    re.compile(r"(?i)(authorization['\"]?\s*[=:]\s*['\"]?basic\s+)[^\s'\"]+"),
+    re.compile(r"(?i)bearer\s+[a-z0-9._~+/=\-]+"),
+    re.compile(r"(://[^/\s:@]+:)[^/\s@]+(?=@)"),  # user:password in a URL
+    re.compile(r"(?i)((?:access_token|token|password|pwd|client_secret|secret|sig)['\"]?"
+               r"\s*[=:]\s*['\"]?)[^\s;&,'\"]+"),
     re.compile(r"eyJ[\w\-]+\.[\w\-]+\.[\w\-]+"),
 ]
 
@@ -33,12 +37,19 @@ def safe_message(exc: BaseException, limit: int = 400) -> str:
     return redact(f"{type(exc).__name__}: {text}")[:limit]
 
 
+def _has_status(text: str, *codes: str) -> bool:
+    """Match whole numbers only, so an id such as 14031 is not read as HTTP 403."""
+    return re.search(rf"\b(?:{'|'.join(codes)})\b", text) is not None
+
+
 def classify(exc: BaseException) -> str:
     text = str(exc).upper()
     if any(k in text for k in ("PERMISSION_DENIED", "INSUFFICIENT_PERMISSIONS",
-                               "INSUFFICIENT_PRIVILEGES", "DOES NOT HAVE", "403")):
+                               "INSUFFICIENT_PRIVILEGES", "DOES NOT HAVE")
+           ) or _has_status(text, "403"):
         return "permission_denied"
-    if any(k in text for k in ("INVALID ACCESS TOKEN", "TOKEN EXPIRED", "401", "UNAUTHENTICATED")):
+    if any(k in text for k in ("INVALID ACCESS TOKEN", "TOKEN EXPIRED", "UNAUTHENTICATED")
+           ) or _has_status(text, "401"):
         return "authentication"
     if any(k in text for k in ("TABLE_OR_VIEW_NOT_FOUND", "SCHEMA_NOT_FOUND", "NOT FOUND")):
         return "not_found"
@@ -52,4 +63,5 @@ def classify(exc: BaseException) -> str:
 def is_transient(exc: BaseException) -> bool:
     text = f"{type(exc).__name__} {exc}".upper()
     return any(k in text for k in ("TIMEOUT", "TIMED OUT", "TEMPORARILY_UNAVAILABLE",
-                                   "429", "503", "CONNECTION RESET", "CONNECTIONERROR"))
+                                   "CONNECTION RESET", "CONNECTIONERROR")
+               ) or _has_status(text, "429", "503")

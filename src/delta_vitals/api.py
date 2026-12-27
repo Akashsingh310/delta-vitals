@@ -7,7 +7,7 @@ from .checker import HealthChecker
 from .errors import safe_message
 from .identifiers import parse, qualified
 from .models import Finding, ScanReport, TableReport
-from .renderers.text import render
+from .renderers.text import _clean, render
 
 
 class AiProvider:
@@ -46,13 +46,13 @@ def _ai_text(data: Dict[str, Any]) -> List[str]:
     if not advice:
         return []
     out = [f"\nAI explanation for {data['full_name']} (check before acting)",
-           f"  {advice['summary']}"]
+           f"  {_clean(advice['summary'])}"]
     for label, key in (("Likely causes", "likely_causes"), ("Check", "recommended_checks"),
                        ("Actions", "suggested_actions"), ("Risks", "risks_and_tradeoffs")):
         if advice[key]:
             out.append(f"  {label}:")
-            out += [f"    - {item}" for item in advice[key]]
-    out.append(f"  Uncertainty: {advice['uncertainty']}")
+            out += [f"    - {_clean(item)}" for item in advice[key]]
+    out.append(f"  Uncertainty: {_clean(advice['uncertainty'])}")
     return out
 
 
@@ -77,7 +77,7 @@ class Diagnosis(dict):
         for data in tables:
             out += _ai_text(data)
             for item in data.get("suggested_sql", []):
-                out.append(f"\nSuggested SQL (not executed):\n  {item['sql']}\n"
+                out.append(f"\nSuggested SQL (not executed):\n  {_clean(item['sql'])}\n"
                            f"  Note: {item['note']}")
         return "\n".join(out)
 

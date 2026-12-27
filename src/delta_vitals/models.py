@@ -1,9 +1,11 @@
 """Report models. The JSON layout is versioned by SCHEMA_VERSION."""
 import json
+import os
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
 
+from .errors import ConfigError
 from .version import __version__
 
 SCHEMA_VERSION = "1.0"
@@ -90,6 +92,13 @@ class ScanReport:
 
     def show(self) -> None:
         print(self.to_text())
+
+
+def check_folder(path: str) -> None:
+    """Fail before a long scan instead of losing its result at the end."""
+    folder = os.path.dirname(os.path.abspath(path))
+    if not os.path.isdir(folder):
+        raise ConfigError(f"Output folder does not exist: {folder}")
 
 
 def _write(content: str, path: Optional[str]) -> str:

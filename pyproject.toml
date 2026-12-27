@@ -10,6 +10,17 @@ readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
 dependencies = []
+keywords = ["databricks", "delta-lake", "diagnostics"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Programming Language :: Python :: 3",
+    "Topic :: Database",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/Akashsingh310/delta-vitals"
+Changelog = "https://github.com/Akashsingh310/delta-vitals/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 sql = ["databricks-sql-connector>=3.0", "databricks-sdk>=0.30"]

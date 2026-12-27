@@ -152,7 +152,8 @@ def _vacuum_checks(report: TableReport, t: Thresholds, history: List[Commit],
     if report.vacuum_retention_days is None:
         report.unavailable.append("VACUUM assessment (retention setting not understood)")
         return
-    retention = timedelta(days=report.vacuum_retention_days)
+    # The property is free text set by table owners; cap it so date arithmetic cannot overflow.
+    retention = timedelta(days=min(report.vacuum_retention_days, 36500))
     cutoff = now - retention
     # The last VACUUM already removed whatever was past retention when it ran.
     cleaned = done.timestamp - retention if done and done.timestamp else None

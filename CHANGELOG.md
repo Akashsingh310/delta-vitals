@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.0.0
+### Security
+- `DatabricksServingProvider` no longer follows redirects, which could send the bearer token to
+  another host. It also validates the host and endpoint and limits the response size.
+- The read-only guard rejects string literals, comments and unbalanced quotes, which could hide a
+  second statement.
+- More secret formats are redacted from errors: quoted JSON values, basic auth, passwords in URLs
+  and Databricks OAuth secrets.
+- Control characters in AI text and suggested SQL are no longer printed.
+- `DATABRICKS_SERVER_HOSTNAME` is validated. An `https://` prefix is accepted.
+- CI actions are pinned to commits, and the build runs without publishing rights.
+### Fixed
+- A very long VACUUM retention, or any other failure while checking one table, no longer stops the
+  whole scan. That table is reported as ERROR.
+- Numbers such as 14031 in an error are no longer mistaken for an HTTP status.
+- Missing output or snapshot folders are reported before the scan starts.
+- Malformed snapshot files give a clear error and are left unchanged.
+### Changed
+- Settings must be finite numbers of 0 or more. Wrong types are rejected when the config is created.
+
 ## 0.7.0
 - Every table now shows the last VACUUM.
 - New recommendations: `VACUUM_RECOMMENDED`, `SHORT_VACUUM_RETENTION`,

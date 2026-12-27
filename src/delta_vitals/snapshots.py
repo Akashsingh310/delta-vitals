@@ -7,7 +7,7 @@ from typing import Dict, List
 
 from .config import Thresholds
 from .errors import ConfigError
-from .models import Finding, TableReport
+from .models import Finding, TableReport, check_folder
 
 KEEP = 50
 
@@ -16,11 +16,15 @@ class SnapshotStore:
     def __init__(self, path: str):
         self.path = path
         self.data: Dict[str, List[dict]] = {}
+        check_folder(path)
         if os.path.exists(path):
             try:
                 with open(path, encoding="utf-8") as handle:
-                    self.data = json.load(handle)["tables"]
-            except (ValueError, KeyError, OSError) as exc:
+                    data = json.load(handle)["tables"]
+                if not _valid(data):
+                    raise ValueError("unexpected layout")
+                self.data = data
+            except (ValueError, KeyError, TypeError, OSError) as exc:
                 # Refuse to overwrite a file we cannot understand.
                 raise ConfigError(f"Snapshot file {path} is unreadable: {exc}") from exc
 
@@ -57,6 +61,19 @@ class SnapshotStore:
     def save(self) -> None:
         folder = os.path.dirname(os.path.abspath(self.path))
         handle, temp = tempfile.mkstemp(dir=folder, suffix=".tmp")
-        with os.fdopen(handle, "w", encoding="utf-8") as out:
-            json.dump({"version": 1, "tables": self.data}, out, indent=2)
-        os.replace(temp, self.path)
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as out:
+                json.dump({"version": 1, "tables": self.data}, out, indent=2)
+            os.replace(temp, self.path)
+        except BaseException:
+            os.unlink(temp)
+            raise
+
+
+def _valid(data) -> bool:
+    return isinstance(data, dict) and all(
+        isinstance(series, list) and all(
+            isinstance(s, dict) and isinstance(s.get("table_id"), str)
+            and isinstance(s.get("timestamp"), str)
+            and isinstance(s.get("size_bytes"), (int, float)) for s in series)
+        for series in data.values())

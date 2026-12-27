@@ -1,5 +1,6 @@
 """Optional, opt-in AI explanations. Never runs unless you call `explain`."""
 import json
+import re
 import urllib.request
 from typing import Any, Dict, Protocol
 
@@ -75,11 +76,24 @@ def explain(table: TableReport, provider: AIProvider, include_names: bool = Fals
     return validate(provider.complete(SYSTEM, prompt), {f.code for f in table.findings})
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """urllib would resend the Authorization header to the redirect target."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class DatabricksServingProvider:
-    """Calls a chat model serving endpoint that you choose."""
+    """Calls a chat model serving endpoint that you choose. Always HTTPS, never redirected."""
+
+    MAX_RESPONSE_BYTES = 10 * 1024 ** 2
 
     def __init__(self, host: str, endpoint: str, token: str, timeout: int = 60):
         host = host.removeprefix("https://").rstrip("/")
+        if not re.fullmatch(r"[A-Za-z0-9.\-]+(:\d+)?", host):
+            raise ValueError("host must be a plain workspace hostname")
+        if not re.fullmatch(r"[A-Za-z0-9_.\-]+", endpoint) or not endpoint.strip("."):
+            raise ValueError(f"Invalid endpoint name: {endpoint!r}")
         self.url = f"https://{host}/serving-endpoints/{endpoint}/invocations"
         self._token = token
         self.timeout = timeout
@@ -90,7 +104,11 @@ class DatabricksServingProvider:
         request = urllib.request.Request(self.url, body, {
             "Authorization": f"Bearer {self._token}", "Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                return json.load(response)["choices"][0]["message"]["content"]
+            opener = urllib.request.build_opener(_NoRedirect)
+            with opener.open(request, timeout=self.timeout) as response:
+                raw = response.read(self.MAX_RESPONSE_BYTES + 1)
+            if len(raw) > self.MAX_RESPONSE_BYTES:
+                raise ValueError("response is too large")
+            return json.loads(raw)["choices"][0]["message"]["content"]
         except Exception as exc:
             raise DeltaVitalsError(f"AI request failed: {safe_message(exc)}") from exc

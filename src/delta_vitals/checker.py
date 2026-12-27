@@ -118,7 +118,12 @@ class HealthChecker:
                 lambda: adapter.describe_history(quoted, self.config.history_limit)))
         except Exception as exc:
             history_error = safe_message(exc)
-        analyze_table(report, thresholds=self.config.thresholds, history=history, now=now)
+        try:
+            analyze_table(report, thresholds=self.config.thresholds, history=history, now=now)
+        except Exception as exc:  # odd metadata in one table must not stop the scan
+            log.warning("Could not assess %s: %s", display, safe_message(exc))
+            return TableReport(full_name=display, format=fmt, status="ERROR",
+                               error=f"Checks failed: {safe_message(exc)}", error_kind="unknown")
         if history_error:
             report.unavailable.append(f"history error: {history_error}")
         return report
@@ -170,13 +175,13 @@ class HealthChecker:
     def scan_table(self, full_name: str) -> TableReport:
         parts = parse(full_name, 3)
         now = datetime.now(timezone.utc)
+        store = SnapshotStore(self.snapshot_path) if self.snapshot_path else None
         try:
             report = self._inspect(self._get_adapter(), parts, full_name, now)
         except _NotDelta as exc:
             return TableReport(full_name=full_name, status="SKIPPED", error=str(exc),
                                error_kind="unsupported")
-        if self.snapshot_path:
-            store = SnapshotStore(self.snapshot_path)
+        if store:
             store.compare_and_add(report, self.config.thresholds, now)
             store.save()
         return report
