@@ -107,7 +107,7 @@ Suggested SQL (not executed):
   VACUUM `main`.`sales`.`orders` DRY RUN;
 ```
 
-There is also a full [sample report](docs/sample/demo-report.html). Download it and open it in a
+To see a full HTML report, run `python examples/demo_offline.py` and open `demo-report.html` in a
 browser.
 
 ## Recommendations
