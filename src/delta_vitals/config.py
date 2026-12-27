@@ -15,6 +15,7 @@ TIB = 1024 ** 4
 class Thresholds:
     small_file_bytes: int = 16 * MIB
     min_file_count: int = 10
+    small_file_min_table_bytes: int = 128 * MIB  # ignored from severe_file_count files up
     severe_file_bytes: int = 4 * MIB
     severe_file_count: int = 1000
     partition_min_table_bytes: int = TIB

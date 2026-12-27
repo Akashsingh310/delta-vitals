@@ -2,7 +2,7 @@
 import json
 import re
 import urllib.request
-from typing import Any, Dict, Protocol
+from typing import Any, Dict, Optional, Protocol
 
 from .errors import DeltaVitalsError, safe_message
 from .models import TableReport
@@ -42,14 +42,43 @@ def build_payload(table: TableReport, include_names: bool = False) -> Dict[str, 
     return payload
 
 
-def validate(raw: str, codes: set) -> Dict[str, Any]:
-    try:
-        text = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
-        data = json.loads(text.strip())
-    except ValueError as exc:
-        raise DeltaVitalsError("AI output is not valid JSON") from exc
-    if not isinstance(data, dict) or set(data) != set(KEYS):
-        raise DeltaVitalsError("AI output does not have exactly the required keys")
+def reply_text(content: Any) -> str:
+    """Reasoning models may reply with a list of parts; keep only the text parts."""
+    parts = content
+    if isinstance(content, str):
+        try:
+            parts = json.loads(content)
+        except ValueError:
+            return content
+    if isinstance(parts, (list, tuple)):
+        return "".join(str(p.get("text") or "") for p in parts
+                       if isinstance(p, dict) and p.get("type") in ("text", "output_text"))
+    return content if isinstance(content, str) else str(content)
+
+
+def _find_answer(text: str) -> Optional[Dict[str, Any]]:
+    """Return the first JSON object with a summary, ignoring any text or fences around it."""
+    decoder = json.JSONDecoder()
+    start = text.find("{")
+    while start >= 0:
+        try:
+            data, _ = decoder.raw_decode(text, start)
+            if "summary" in data:
+                return data
+        except ValueError:
+            pass
+        start = text.find("{", start + 1)
+    return None
+
+
+def validate(raw: Any, codes: set) -> Dict[str, Any]:
+    data = _find_answer(reply_text(raw))
+    if data is None:
+        raise DeltaVitalsError("AI output is not valid JSON")
+    missing = [key for key in KEYS if key not in data]
+    if missing:
+        raise DeltaVitalsError(f"AI output is missing keys: {', '.join(missing)}")
+    data = {key: data[key] for key in KEYS}  # drop anything that was not asked for
     for key in KEYS:
         value = data[key]
         if key in ("summary", "uncertainty"):
@@ -64,9 +93,8 @@ def validate(raw: str, codes: set) -> Dict[str, Any]:
             ok = isinstance(value, list) and all(isinstance(v, str) for v in value)
         if not ok:
             raise DeltaVitalsError(f"AI output field {key!r} is malformed or unsupported")
-    backed = {v["cause"] for v in data["evidence_for_each_cause"]}
-    if not set(data["likely_causes"]) <= backed:
-        raise DeltaVitalsError("AI output lists a cause without evidence")
+    # Show only causes tied to a real finding. Models often reword a cause between the two lists.
+    data["likely_causes"] = [v["cause"] for v in data["evidence_for_each_cause"]]
     return data
 
 
@@ -109,6 +137,6 @@ class DatabricksServingProvider:
                 raw = response.read(self.MAX_RESPONSE_BYTES + 1)
             if len(raw) > self.MAX_RESPONSE_BYTES:
                 raise ValueError("response is too large")
-            return json.loads(raw)["choices"][0]["message"]["content"]
+            return reply_text(json.loads(raw)["choices"][0]["message"]["content"])
         except Exception as exc:
             raise DeltaVitalsError(f"AI request failed: {safe_message(exc)}") from exc

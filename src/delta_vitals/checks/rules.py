@@ -44,7 +44,8 @@ def analyze_table(report: TableReport, small_file_bytes: Optional[int] = None,
         partial = True
         report.unavailable.append("table history (write churn, maintenance, distribution)")
     else:
-        _history_checks(report, t, history, now or datetime.now(timezone.utc))
+        assessed = _history_checks(report, t, history, now or datetime.now(timezone.utc))
+        partial = partial or not assessed
     if report.partition_columns:
         report.unavailable.append("per-partition sizes and skew")
     if report.file_distribution is None:
@@ -69,7 +70,9 @@ def _file_checks(report: TableReport, t: Thresholds, count: int, size: int) -> N
     evidence = {"num_files": count, "average_file_size_bytes": average,
                 "heuristic_min_files": t.min_file_count,
                 "heuristic_max_average_bytes": t.small_file_bytes}
-    if count >= t.min_file_count and average < t.small_file_bytes:
+    small = count >= t.min_file_count and average < t.small_file_bytes
+    tiny = size < t.small_file_min_table_bytes and count < t.severe_file_count
+    if small and not tiny:
         severe = count >= t.severe_file_count and average < t.severe_file_bytes
         add(Finding(
             "SMALL_FILE_SIGNAL", "HIGH" if severe else "WARNING",
@@ -84,6 +87,8 @@ def _file_checks(report: TableReport, t: Thresholds, count: int, size: int) -> N
             risk="OPTIMIZE uses compute and can conflict with some concurrent writes."))
     else:
         add(Finding("FILE_SIZE_BASELINE", "INFO", "File-size baseline collected",
+                    "The files are small, but so is the table, so compacting it would gain little."
+                    if small else
                     "The file count and average size are within the small-file limits.",
                     "Track file metrics over time alongside query performance.",
                     evidence, "medium"))
@@ -145,18 +150,26 @@ def _retention_check(report: TableReport) -> None:
 
 
 def _vacuum_checks(report: TableReport, t: Thresholds, history: List[Commit],
-                   now: datetime) -> None:
-    done = next((c for c in history if c.operation == "VACUUM END" and not c.failed), None)
-    if done:
+                   now: datetime) -> bool:
+    """Return False when the inspected history is too short to tell whether VACUUM is due."""
+    index = next((i for i, c in enumerate(history)
+                  if c.operation == "VACUUM END" and not c.failed), None)
+    done = start = None
+    if index is not None:
+        done = history[index]
+        start = next((c for c in history[index:] if c.operation == "VACUUM START"), None)
         report.last_vacuum = done.timestamp.isoformat() if done.timestamp else "unknown time"
     if report.vacuum_retention_days is None:
         report.unavailable.append("VACUUM assessment (retention setting not understood)")
-        return
+        return True
     # The property is free text set by table owners; cap it so date arithmetic cannot overflow.
     retention = timedelta(days=min(report.vacuum_retention_days, 36500))
     cutoff = now - retention
     # The last VACUUM already removed whatever was past retention when it ran.
-    cleaned = done.timestamp - retention if done and done.timestamp else None
+    # RETAIN on that run overrides the table's retention.
+    used = retention if start is None or start.retain_days is None else timedelta(
+        days=min(start.retain_days, 36500))
+    cleaned = done.timestamp - used if done and done.timestamp else None
     files = size = 0
     for c in history:
         if c.timestamp and c.timestamp <= cutoff and (cleaned is None or c.timestamp > cleaned):
@@ -178,12 +191,16 @@ def _vacuum_checks(report: TableReport, t: Thresholds, history: List[Commit],
                     "not record VACUUM in history.",
             investigate="Check whether predictive optimization or a scheduled job runs VACUUM.",
             risk="VACUUM permanently deletes files, so older versions can no longer be read."))
-        return
+        return True
+    if done:  # a recent VACUUM shows that maintenance is running
+        return True
     dated = [(c.timestamp, c.version) for c in history if c.timestamp]
     if dated and dated[-1][0] > cutoff and dated[-1][1]:  # version 0 = full history
         report.unavailable.append(
             "VACUUM assessment (inspected history is shorter than retention; "
             "raise history_limit)")
+        return False
+    return True
 
 
 def _clustering_maintenance(report: TableReport, t: Thresholds, history: List[Commit]) -> None:
@@ -208,7 +225,8 @@ def _clustering_maintenance(report: TableReport, t: Thresholds, history: List[Co
 
 
 def _history_checks(report: TableReport, t: Thresholds, history: List[Commit],
-                    now: datetime) -> None:
+                    now: datetime) -> bool:
+    """Return False when part of the assessment was not possible."""
     add = report.findings.append
     cutoff = now - timedelta(hours=t.churn_window_hours)
     small = [c for c in history
@@ -255,7 +273,7 @@ def _history_checks(report: TableReport, t: Thresholds, history: List[Commit],
                 risk="Upgrades the table protocol; older clients may lose access."))
 
     report.commits_inspected = len(history)
-    _vacuum_checks(report, t, history, now)
+    assessed = _vacuum_checks(report, t, history, now)
     _clustering_maintenance(report, t, history)
     optimizes = [c for c in history if c.operation == "OPTIMIZE"]
     if not optimizes:
@@ -265,7 +283,7 @@ def _history_checks(report: TableReport, t: Thresholds, history: List[Commit],
             "Check whether predictive optimization or auto compaction already covers this table.",
             {"commits_inspected": len(history)}, "low",
             caveats="History is limited; auto compaction or older runs may not appear."))
-        return
+        return assessed
     latest = optimizes[0]  # history is newest first
     when = latest.timestamp.isoformat() if latest.timestamp else "unknown time"
     report.last_optimize = {"timestamp": when, "version": latest.version, "auto": latest.auto}
@@ -285,3 +303,4 @@ def _history_checks(report: TableReport, t: Thresholds, history: List[Commit],
     if all(k in latest.metrics for k in keys) and latest.metrics["p50FileSize"] > 0:
         report.file_distribution = {"source": "latest OPTIMIZE commit", "as_of": when,
                                     **{k: int(latest.metrics[k]) for k in keys}}
+    return assessed

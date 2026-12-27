@@ -5,7 +5,7 @@ You can override the thresholds in a JSON config:
 
 | Code | Severity | Fires when | Main false positive |
 |---|---|---|---|
-| SMALL_FILE_SIGNAL | WARNING / HIGH | 10+ files averaging < 16 MiB; HIGH at 1000+ and < 4 MiB | Average hides distribution |
+| SMALL_FILE_SIGNAL | WARNING / HIGH | 10+ files averaging < 16 MiB; HIGH at 1000+ and < 4 MiB. Tables < 128 MiB need 1000+ files | Average hides distribution |
 | PARTITIONED_SMALL_TABLE | WARNING | Partitioned and < 1 TiB | Retention or isolation partitioning |
 | FREQUENT_SMALL_WRITES | WARNING | 24+ writes < 16 MiB within 24 h | Low-latency streaming |
 | MERGE_REWRITE_AMPLIFICATION | WARNING | 3+ MERGEs, median copied/changed >= 10 | Sparse updates |
@@ -28,7 +28,9 @@ default). To look further back, raise `history_limit` in the config.
 
 For VACUUM, the scan counts replaced files that are past the table's retention and that no later
 VACUUM has cleaned up. If the inspected history is
-shorter than the retention, the report lists the VACUUM assessment as unavailable.
+shorter than the retention and shows no VACUUM, the VACUUM assessment is listed as unavailable and
+the table is `PARTIAL` unless it has warnings. Raise `history_limit` to cover the retention period.
+If the last VACUUM used `RETAIN`, that value is used to work out what it removed.
 
 The 1 TiB guidance is from
 https://docs.databricks.com/aws/en/tables/partitions . History metric names are from

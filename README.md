@@ -34,11 +34,11 @@ If your workspace can't reach PyPI, build a wheel from a clone of the
 
 ```bash
 pip install build
-python -m build --wheel    # creates dist/delta_vitals-1.1.0-py3-none-any.whl
+python -m build --wheel    # creates dist/delta_vitals-1.1.1-py3-none-any.whl
 ```
 
 ```python
-%pip install /Volumes/<catalog>/<schema>/<volume>/delta_vitals-1.1.0-py3-none-any.whl
+%pip install /Volumes/<catalog>/<schema>/<volume>/delta_vitals-1.1.1-py3-none-any.whl
 dbutils.library.restartPython()
 ```
 
@@ -120,7 +120,7 @@ browser.
 
 | Finding | Severity | When it appears |
 |---|---|---|
-| Possible small-file accumulation | WARNING or HIGH | 10+ files averaging under 16 MiB |
+| Possible small-file accumulation | WARNING or HIGH | 10+ files averaging under 16 MiB, in a table of 128 MiB or more (or 1,000+ files) |
 | VACUUM recommended | WARNING | 100+ replaced files past retention, at least 20% of the current file count |
 | VACUUM retention is under 7 days | WARNING | The table property is set below the default |
 | Clustered table needs OPTIMIZE | WARNING | 24+ writes since the last OPTIMIZE |
@@ -139,7 +139,7 @@ Each table also gets an overall status:
 |---|---|
 | `NEEDS_ATTENTION` | At least one HIGH finding |
 | `REVIEW` | At least one WARNING |
-| `PARTIAL` | Some evidence was missing, for example table history |
+| `PARTIAL` | Some evidence was missing, for example table history, or too few commits were read to judge VACUUM |
 | `OK` | No HIGH or WARNING finding |
 | `ERROR` | The table could not be read |
 
