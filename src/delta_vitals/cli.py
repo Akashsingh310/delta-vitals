@@ -5,6 +5,7 @@ import sys
 from .checker import HealthChecker
 from .config import Config
 from .errors import safe_message
+from .models import check_folder
 from .version import __version__
 
 
@@ -35,6 +36,8 @@ def main(argv=None) -> int:
         if args.max_tables is not None:
             config.max_tables = args.max_tables
             config.__post_init__()
+        if args.output:
+            check_folder(args.output)
         with HealthChecker(connection="sql", config=config,
                            snapshot_path=args.history) as checker:
             if args.schema:

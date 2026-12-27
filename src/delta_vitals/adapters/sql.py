@@ -1,5 +1,6 @@
 """SQL Warehouse adapter for use outside a workspace."""
 import os
+import re
 from typing import Any, Dict
 
 from ..errors import ConfigError, DeltaVitalsError, safe_message
@@ -25,6 +26,15 @@ class SqlWarehouseAdapter(Adapter):
         self.connection.close()
 
 
+def clean_host(value: str) -> str:
+    """Accept a hostname or an https:// workspace URL; the token is only sent to that host."""
+    host = value.strip().removeprefix("https://").rstrip("/")
+    if not re.fullmatch(r"[A-Za-z0-9.\-]+", host):
+        raise ConfigError("DATABRICKS_SERVER_HOSTNAME must be a plain hostname, for example "
+                          "adb-123.4.azuredatabricks.net")
+    return host
+
+
 def make_sql_adapter(timeout_seconds: int = 120) -> SqlWarehouseAdapter:
     env = os.environ
     host, path = env.get("DATABRICKS_SERVER_HOSTNAME"), env.get("DATABRICKS_HTTP_PATH")
@@ -36,6 +46,7 @@ def make_sql_adapter(timeout_seconds: int = 120) -> SqlWarehouseAdapter:
         missing.append("DATABRICKS_CLIENT_ID + DATABRICKS_CLIENT_SECRET (or DATABRICKS_TOKEN)")
     if missing:
         raise ConfigError("Missing environment variables: " + ", ".join(missing))
+    host = clean_host(host or "")
     try:
         from databricks import sql
     except ImportError as exc:
