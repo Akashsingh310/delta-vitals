@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from delta_vitals import diagnose
-from delta_vitals.api import suggest_sql
+from delta_vitals.suggestions import suggest_sql
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "examples"))
 from demo_offline import DemoSpark, Frame  # noqa: E402
@@ -81,5 +81,5 @@ def test_suggested_sql_for_every_recommendation():
                 "LIQUID_CLUSTERING_CANDIDATE": "CLUSTER BY (<columns>)",
                 "DELETION_VECTORS_OFF": "delta.enableDeletionVectors"}
     for code, sql in expected.items():
-        suggestions = suggest_sql({"findings": [{"code": code}]}, "c.s.t")
+        suggestions = suggest_sql({code}, "`c`.`s`.`t`")
         assert len(suggestions) == 1 and sql in suggestions[0]["sql"]

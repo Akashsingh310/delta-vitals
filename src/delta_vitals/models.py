@@ -46,6 +46,7 @@ class TableReport:
     file_distribution: Optional[Dict[str, Any]] = None
     findings: List[Finding] = field(default_factory=list)
     unavailable: List[str] = field(default_factory=list)
+    suggested_sql: List[Dict[str, str]] = field(default_factory=list)  # sql, note; never executed
     status: str = "NOT_ASSESSED"
     error: Optional[str] = None
     error_kind: Optional[str] = None
@@ -68,6 +69,17 @@ class ScanReport:
     generated_at: str = ""
     tool_version: str = __version__
     schema_version: str = SCHEMA_VERSION
+
+    @classmethod
+    def for_table(cls, table: TableReport, mode: str, generated_at: str = "") -> "ScanReport":
+        """Wrap the result of scan_table()."""
+        skipped = table.status == "SKIPPED"
+        return cls(
+            target=table.full_name, execution_mode=mode,
+            tables_scanned=int(table.status not in ("ERROR", "SKIPPED")),
+            tables_skipped=int(skipped), tables=[] if skipped else [table],
+            skipped=[{"table": table.full_name, "reason": table.error or ""}] if skipped else [],
+            tables_discovered=1, generated_at=generated_at)
 
     def summary(self) -> Dict[str, Any]:
         return {

@@ -71,6 +71,14 @@ class Adapter:
                 refs[name] = TableRef(name, "VIEW" if name in views else "UNKNOWN")
         return [refs[n] for n in sorted(refs)]
 
+    def object_type(self, catalog: str, schema: str, name: str) -> str:
+        """Type from information_schema such as VIEW, or UNKNOWN."""
+        rows = self.query(
+            f"SELECT table_type FROM {qualified(catalog, 'information_schema')}.tables "
+            "WHERE lower(table_schema) = lower(:schema) AND lower(table_name) = lower(:name)",
+            {"schema": schema, "name": name})
+        return str(rows[0].get("table_type") or "UNKNOWN") if rows else "UNKNOWN"
+
     def describe_detail(self, full_name: str) -> Dict[str, Any]:
         rows = self.query(f"DESCRIBE DETAIL {full_name}")
         if not rows:

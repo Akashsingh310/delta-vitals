@@ -33,6 +33,10 @@ def _table(table) -> str:
                        f"<b>Next:</b> {_e(f.recommendation)}<br><small>Confidence: "
                        f"{_e(f.confidence)}. {_e(f.investigate)} {_e(f.risk)} {_e(f.caveats)}"
                        f"</small></p><pre>{_e(json.dumps(f.evidence, default=str))}</pre>")
+        if table.suggested_sql:
+            out.append("<h4>Suggested SQL (not executed)</h4>")
+            out += [f"<pre>{_e(s['sql'])}</pre><p><small>{_e(s['note'])}</small></p>"
+                    for s in table.suggested_sql]
         if table.unavailable:
             out.append(f"<p><b>Unavailable:</b> {_e('; '.join(table.unavailable))}</p>")
     return "".join(out) + "</details>"

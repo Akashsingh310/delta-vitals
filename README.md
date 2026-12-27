@@ -11,7 +11,7 @@ It scans one table or a whole schema and looks at:
 - frequent small writes and expensive MERGEs
 - table growth between scans (optional)
 
-Findings include the numbers they are based on. `diagnose()` also prints suggested SQL, which you
+Findings include the numbers they are based on. Reports also include suggested SQL, which you
 can review and run yourself. delta-vitals never changes your tables.
 
 ## Installation
@@ -34,11 +34,11 @@ If your workspace can't reach PyPI, build a wheel from a clone of the
 
 ```bash
 pip install build
-python -m build --wheel    # creates dist/delta_vitals-1.1.1-py3-none-any.whl
+python -m build --wheel    # creates dist/delta_vitals-1.2.0-py3-none-any.whl
 ```
 
 ```python
-%pip install /Volumes/<catalog>/<schema>/<volume>/delta_vitals-1.1.1-py3-none-any.whl
+%pip install /Volumes/<catalog>/<schema>/<volume>/delta_vitals-1.2.0-py3-none-any.whl
 dbutils.library.restartPython()
 ```
 
@@ -79,9 +79,13 @@ delta-vitals scan --schema main.sales --format html --output report.html
 
 ### Without Databricks
 
-The demo scans made-up tables and writes an HTML and a JSON report:
+The demo scans made-up tables and writes an HTML and a JSON report. It isn't part of the installed
+package, so run it from a clone of the repository:
 
 ```bash
+git clone https://github.com/Akashsingh310/delta-vitals.git
+cd delta-vitals
+pip install .
 python examples/demo_offline.py
 ```
 
@@ -105,15 +109,13 @@ main.sales.orders [NEEDS_ATTENTION]
   [WARNING] VACUUM recommended (VACUUM_RECOMMENDED, confidence: medium)
       1,500 replaced files (at least 3.0 GiB) are past the 7-day retention with no
       later VACUUM in the inspected history. They may still use storage.
-
-Suggested SQL (not executed):
-  OPTIMIZE `main`.`sales`.`orders`;
-
-Suggested SQL (not executed):
-  VACUUM `main`.`sales`.`orders` DRY RUN;
+  Suggested SQL (not executed):
+      OPTIMIZE `main`.`sales`.`orders`;
+  Suggested SQL (not executed):
+      VACUUM `main`.`sales`.`orders` DRY RUN;
 ```
 
-To see a full HTML report, run `python examples/demo_offline.py` and open `demo-report.html` in a
+To see a full HTML report, run the [demo](#without-databricks) and open `demo-report.html` in a
 browser.
 
 ## Recommendations
@@ -185,7 +187,7 @@ Put the settings you want to change in a JSON file and pass it with `--config`:
 
 ```json
 {
-  "history_limit": 1000,
+  "history_limit": 2000,
   "max_tables": 200,
   "thresholds": {
     "small_file_bytes": 33554432,
@@ -200,11 +202,11 @@ In a notebook:
 ```python
 from delta_vitals import Config, Thresholds, diagnose
 
-config = Config(history_limit=1000, thresholds=Thresholds(vacuum_min_removed_files=500))
+config = Config(history_limit=2000, thresholds=Thresholds(vacuum_min_removed_files=500))
 diagnose("main.sales.orders", config=config)
 ```
 
-`history_limit` sets how many commits are read (default: 100). Raise it for busy tables, because
+`history_limit` sets how many commits are read (default: 1000). Raise it for very busy tables, or lower it if scans are slow, because
 Z-order, OPTIMIZE and VACUUM are only found in the commits that are read. All settings and defaults
 are in [config.py](https://github.com/Akashsingh310/delta-vitals/blob/main/src/delta_vitals/config.py).
 

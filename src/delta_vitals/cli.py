@@ -1,11 +1,12 @@
 import argparse
 import logging
 import sys
+from datetime import datetime, timezone
 
 from .checker import HealthChecker
 from .config import Config
 from .errors import safe_message
-from .models import check_folder
+from .models import ScanReport, check_folder
 from .version import __version__
 
 
@@ -43,7 +44,9 @@ def main(argv=None) -> int:
             if args.schema:
                 report = checker.scan(args.schema)
             else:
-                report = _wrap(args.table, checker.scan_table(args.table))
+                report = ScanReport.for_table(
+                    checker.scan_table(args.table), checker.execution_mode,
+                    datetime.now(timezone.utc).isoformat())
         if args.format == "text":
             report.show()
             if args.output:
@@ -60,17 +63,6 @@ def main(argv=None) -> int:
     except Exception as exc:
         print(f"delta-vitals: {safe_message(exc)}", file=sys.stderr)
         return 1
-
-
-def _wrap(target, table):
-    from .models import ScanReport
-    skipped = table.status == "SKIPPED"
-    return ScanReport(
-        target=target, execution_mode="sql",
-        tables_scanned=int(table.status not in ("ERROR", "SKIPPED")),
-        tables_skipped=int(skipped), tables=[] if skipped else [table],
-        skipped=[{"table": target, "reason": table.error}] if skipped else [],
-        tables_discovered=1)
 
 
 if __name__ == "__main__":

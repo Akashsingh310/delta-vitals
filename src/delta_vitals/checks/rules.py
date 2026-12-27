@@ -151,7 +151,7 @@ def _retention_check(report: TableReport) -> None:
 
 def _vacuum_checks(report: TableReport, t: Thresholds, history: List[Commit],
                    now: datetime) -> bool:
-    """Return False when the inspected history is too short to tell whether VACUUM is due."""
+    """Return False when the available evidence cannot show whether VACUUM is due."""
     index = next((i for i, c in enumerate(history)
                   if c.operation == "VACUUM END" and not c.failed), None)
     done = start = None
@@ -161,7 +161,7 @@ def _vacuum_checks(report: TableReport, t: Thresholds, history: List[Commit],
         report.last_vacuum = done.timestamp.isoformat() if done.timestamp else "unknown time"
     if report.vacuum_retention_days is None:
         report.unavailable.append("VACUUM assessment (retention setting not understood)")
-        return True
+        return False
     # The property is free text set by table owners; cap it so date arithmetic cannot overflow.
     retention = timedelta(days=min(report.vacuum_retention_days, 36500))
     cutoff = now - retention

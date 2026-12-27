@@ -23,8 +23,8 @@ TABLE_RECREATED, INSUFFICIENT_METADATA.
 ## Liquid clustering, Z-order, OPTIMIZE and VACUUM
 
 Every table shows these four lines. Liquid clustering comes from `DESCRIBE DETAIL`. Z-order,
-OPTIMIZE and VACUUM come from table history, so "Not found" covers only the inspected commits (100 by
-default). To look further back, raise `history_limit` in the config.
+OPTIMIZE and VACUUM come from table history, so "Not found" covers only the inspected commits (1,000
+by default). To look further back, raise `history_limit` in the config.
 
 For VACUUM, the scan counts replaced files that are past the table's retention and that no later
 VACUUM has cleaned up. If the inspected history is

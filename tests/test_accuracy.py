@@ -3,9 +3,9 @@ import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from demo_offline import Frame
+from demo_offline import DemoSpark, Frame
 
-from delta_vitals import Config, HealthChecker, TableReport
+from delta_vitals import Config, HealthChecker, TableReport, cli, diagnose
 from delta_vitals.adapters import SqlWarehouseAdapter
 from delta_vitals.ai import explain
 from delta_vitals.api import AiProvider
@@ -110,8 +110,7 @@ def test_ai_reply_formats(answer):
 
 @pytest.mark.parametrize("answer", [
     None, "nope", "[]", json.dumps({"summary": "s"}),
-    json.dumps({**ANSWER, "evidence_for_each_cause": [
-        {"cause": "c", "finding_codes": ["MADE_UP"]}]})])
+    json.dumps({**ANSWER, "evidence_for_each_cause": ["not an object"]})])
 def test_bad_ai_replies_are_still_rejected(answer):
     with pytest.raises(DeltaVitalsError):
         ask(answer)
@@ -134,10 +133,10 @@ def busy(commits, **kw):
 
 
 def test_busy_table_is_partial_until_enough_history_is_read():
-    assert busy(Config().history_limit).status == "PARTIAL"
-    assert busy(1000).status == "REVIEW"
+    assert busy(100).status == "PARTIAL"
+    assert busy(Config().history_limit).status == "REVIEW"
     vacuum = [Commit("VACUUM END", NOW - timedelta(hours=1), 5001)]
-    assert busy(Config().history_limit, first=vacuum).status == "OK"
+    assert busy(100, first=vacuum).status == "OK"
 
 
 @pytest.mark.parametrize("retain_hours,hit", [(0, False), (None, True), (1000, True)])
@@ -154,3 +153,77 @@ def test_vacuum_retain_is_respected(retain_hours, hit):
     report = analyze_table(TableReport("t", table_size_bytes=8 * GIB, num_files=20),
                            history=history, now=NOW)
     assert ("VACUUM_RECOMMENDED" in {f.code for f in report.findings}) is hit
+
+
+def test_unreadable_retention_is_partial():
+    table = TableReport("t", table_size_bytes=8 * GIB, num_files=20, vacuum_retention_days=None)
+    assert analyze_table(table, history=[], now=NOW).status == "PARTIAL"
+
+
+def test_only_the_cause_with_an_invented_code_is_dropped():
+    evidence = [{"cause": "real", "finding_codes": ["ZERO_FILES"]},
+                {"cause": "fake", "finding_codes": ["ZERO_FILES", "MADE_UP"]},
+                {"cause": "none", "finding_codes": []}]
+    advice = ask(json.dumps({**ANSWER, "evidence_for_each_cause": evidence}))
+    assert advice["likely_causes"] == ["real"] and advice["summary"] == "s"
+
+
+class Views(DemoSpark):
+    """Views sort before the tables. DESCRIBE DETAIL on a view fails with `message`."""
+
+    def __init__(self, message, has_schema=True):
+        self.message, self.has_schema = message, has_schema
+
+    def sql(self, query, args=None):
+        if "information_schema" in query:
+            if not self.has_schema:
+                raise RuntimeError("TABLE_OR_VIEW_NOT_FOUND")
+            views = [{"table_name": f"a{i}", "table_type": "MATERIALIZED_VIEW"} for i in range(5)]
+            if "name" in (args or {}):
+                return Frame([v for v in views if v["table_name"] == args["name"]])
+            return Frame(views + super().sql(query).rows)
+        if "`a1`" in query:
+            raise RuntimeError(self.message)
+        return super().sql(query, args)
+
+
+@pytest.mark.parametrize("message,has_schema", [
+    ("some other wording", True),
+    ("[EXPECT_TABLE_NOT_VIEW.NO_ALTERNATIVE] 'DESCRIBE DETAIL' expects a table", False)])
+def test_diagnose_on_a_view_is_skipped(message, has_schema):
+    result = diagnose("main.sales.a1", spark=Views(message, has_schema))
+    assert result["status"] == "SKIPPED" and "view" in result["error"]
+    assert "Skipped: 1 | Errors: 0" in repr(result) and "SKIPPED main.sales.a1" in repr(result)
+
+
+def test_real_errors_are_not_skipped():
+    result = diagnose("main.sales.payroll", spark=Views("x"))
+    assert result["status"] == "ERROR" and result["error_kind"] == "permission_denied"
+
+
+def test_views_do_not_use_up_max_tables():
+    report = HealthChecker(spark=Views("x"), config=Config(max_tables=4)).scan("main.sales")
+    assert len(report.tables) == 4 and report.tables_truncated == 0
+    assert report.tables_skipped == 6 and report.tables_discovered == 10
+
+
+def test_suggested_sql_is_in_every_report_format():
+    report = HealthChecker(spark=DemoSpark()).scan("main.sales")
+    for text in (report.to_text(), report.to_html(), report.to_json()):
+        assert "OPTIMIZE `main`.`sales`.`orders`;" in text
+    assert repr(diagnose("main.sales", spark=DemoSpark())).count(
+        "OPTIMIZE `main`.`sales`.`orders`;") == 1
+    report.tables[0].suggested_sql = [{"sql": "<b>x\x1b", "note": "<i>"}]
+    assert "<b>x" not in report.to_html() and "\x1b" not in report.to_text()
+
+
+def test_single_table_reports_the_real_mode(monkeypatch, capsys):
+    from delta_vitals import checker
+    monkeypatch.setattr(checker, "make_sql_adapter",
+                        lambda timeout: SqlWarehouseAdapter(Connection(as_text)))
+    monkeypatch.setattr(SqlWarehouseAdapter, "close", lambda self: None)
+    assert "Mode: sql" in repr(diagnose("c.s.t", connection="sql"))
+    assert "Mode: spark" in repr(diagnose("main.sales.events", spark=DemoSpark()))
+    assert cli.main(["scan", "--table", "c.s.t"]) == 0
+    out = capsys.readouterr().out
+    assert "Mode: sql" in out and "Suggested SQL" in out  # its retention is 2 days

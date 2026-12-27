@@ -86,14 +86,17 @@ def validate(raw: Any, codes: set) -> Dict[str, Any]:
         elif key == "evidence_for_each_cause":
             ok = isinstance(value, list) and all(
                 isinstance(v, dict) and isinstance(v.get("cause"), str)
-                and isinstance(v.get("finding_codes"), list) and v["finding_codes"]
-                and all(isinstance(c, str) and c in codes for c in v["finding_codes"])
-                for v in value)
+                and isinstance(v.get("finding_codes"), list) for v in value)
         else:
             ok = isinstance(value, list) and all(isinstance(v, str) for v in value)
         if not ok:
             raise DeltaVitalsError(f"AI output field {key!r} is malformed or unsupported")
-    # Show only causes tied to a real finding. Models often reword a cause between the two lists.
+    # Show only causes tied to real findings; one invented code drops that cause, not the answer.
+    data["evidence_for_each_cause"] = [
+        v for v in data["evidence_for_each_cause"]
+        if v["finding_codes"] and all(isinstance(c, str) and c in codes
+                                      for c in v["finding_codes"])]
+    # Models often reword a cause between the two lists.
     data["likely_causes"] = [v["cause"] for v in data["evidence_for_each_cause"]]
     return data
 
