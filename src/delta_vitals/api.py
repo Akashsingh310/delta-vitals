@@ -5,7 +5,7 @@ from typing import Any, Dict, List
 from .ai import explain, reply_text
 from .checker import HealthChecker, active_spark
 from .errors import safe_message
-from .identifiers import parse, qualified
+from .identifiers import parse
 from .models import Finding, ScanReport, TableReport
 from .renderers.text import _clean, render
 
@@ -69,45 +69,11 @@ class Diagnosis(dict):
             meta = {k: v for k, v in self.items() if k in keys and k != "tables"}
             report = ScanReport(tables=reports, **meta)
         else:
-            report = ScanReport(self["full_name"], "spark", int(self["error"] is None), 0,
-                                reports, tables_discovered=1)
+            report = ScanReport.for_table(reports[0], self["execution_mode"])
         out = [render(report)]
         for data in tables:
             out += _ai_text(data)
-            for item in data.get("suggested_sql", []):
-                out.append(f"\nSuggested SQL (not executed):\n  {_clean(item['sql'])}\n"
-                           f"  Note: {item['note']}")
         return "\n".join(out)
-
-
-def suggest_sql(table: Dict[str, Any], name: str) -> List[Dict[str, str]]:
-    quoted = qualified(*parse(name, 3))
-    codes = {f["code"] for f in table["findings"]}
-    out = []
-    if codes & {"SMALL_FILE_SIGNAL", "CLUSTERING_NOT_MAINTAINED"}:
-        out.append({"sql": f"OPTIMIZE {quoted};",
-                    "note": "Uses compute. Check whether predictive optimization already runs."})
-    if "FREQUENT_SMALL_WRITES" in codes:
-        out.append({"sql": f"ALTER TABLE {quoted} SET TBLPROPERTIES "
-                           "('delta.autoOptimize.optimizeWrite' = 'true');",
-                    "note": "Changes a table property. Test write latency first."})
-    if "VACUUM_RECOMMENDED" in codes:
-        out.append({"sql": f"VACUUM {quoted} DRY RUN;",
-                    "note": "Only lists files. Without DRY RUN, VACUUM deletes them permanently "
-                            "and older versions can no longer be read."})
-    if "SHORT_VACUUM_RETENTION" in codes:
-        out.append({"sql": f"ALTER TABLE {quoted} SET TBLPROPERTIES "
-                           "('delta.deletedFileRetentionDuration' = 'interval 7 days');",
-                    "note": "Skip this if the short retention is intended."})
-    if "LIQUID_CLUSTERING_CANDIDATE" in codes:
-        out.append({"sql": f"ALTER TABLE {quoted} CLUSTER BY (<columns>);",
-                    "note": "Replace <columns> with columns your queries filter on. Check that "
-                            "every client supports liquid clustering."})
-    if "DELETION_VECTORS_OFF" in codes:
-        out.append({"sql": f"ALTER TABLE {quoted} SET TBLPROPERTIES "
-                           "('delta.enableDeletionVectors' = 'true');",
-                    "note": "Upgrades the table protocol. Check that every client supports it."})
-    return out
 
 
 def diagnose(name: str, spark: Any = None, ai: bool = False,
@@ -127,16 +93,13 @@ def diagnose(name: str, spark: Any = None, ai: bool = False,
     with HealthChecker(spark=spark, **options) as checker:
         if is_schema:
             result = checker.scan(name).to_dict()
-            catalog, schema = parse(name, 2)
             for table in result["tables"]:
-                short = table["full_name"][len(f"{catalog}.{schema}."):]
-                table["suggested_sql"] = suggest_sql(table, qualified(catalog, schema, short))
                 # In a schema scan, spend model calls only on tables that need a look.
                 if provider and table["status"] in ("REVIEW", "NEEDS_ATTENTION"):
                     _add_advice(table, provider)
             return Diagnosis(result)
         result = checker.scan_table(name).to_dict()
-        result["suggested_sql"] = suggest_sql(result, name)
+        result["execution_mode"] = checker.execution_mode
         if provider:
             _add_advice(result, provider)
         return Diagnosis(result)

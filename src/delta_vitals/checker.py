@@ -15,6 +15,7 @@ from .identifiers import parse, qualified
 from .models import ScanReport, TableReport
 from .retry import with_retry
 from .snapshots import SnapshotStore
+from .suggestions import suggest_sql
 
 log = logging.getLogger("delta_vitals")
 
@@ -53,6 +54,16 @@ def active_spark() -> Any:
         return None
 
 
+def _skip_reason(ref: TableRef) -> Optional[str]:
+    """Why an object needs no query, or None if it may be a Delta table."""
+    kind, source = ref.table_type.upper(), (ref.data_source_format or "").upper()
+    if kind.endswith("VIEW"):
+        return f"object is a {kind.lower().replace('_', ' ')}"
+    if source and source != "DELTA" and not source.startswith("UNKNOWN"):
+        return f"format is {source}, not Delta"
+    return None
+
+
 class HealthChecker:
     """Read-only checker.
 
@@ -85,6 +96,10 @@ class HealthChecker:
                 self._owns_adapter = True
         return self._adapter
 
+    @property
+    def execution_mode(self) -> str:
+        return self._get_adapter().mode
+
     def _retry(self, call):
         return with_retry(call, self.config.retries, self.config.backoff_seconds)
 
@@ -114,6 +129,8 @@ class HealthChecker:
         except _NotDelta:
             raise
         except Exception as exc:
+            if re.search(r"EXPECT_TABLE_NOT_VIEW|\bis a view\b", str(exc), re.IGNORECASE):
+                raise _NotDelta("object is a view") from exc
             log.warning("Could not inspect %s: %s", display, safe_message(exc))
             return TableReport(full_name=display, status="ERROR", error=safe_message(exc),
                                error_kind=classify(exc))
@@ -130,6 +147,7 @@ class HealthChecker:
             log.warning("Could not assess %s: %s", display, safe_message(exc))
             return TableReport(full_name=display, format=fmt, status="ERROR",
                                error=f"Checks failed: {safe_message(exc)}", error_kind="unknown")
+        report.suggested_sql = suggest_sql({f.code for f in report.findings}, quoted)
         if history_error:
             report.unavailable.append(f"history error: {history_error}")
         return report
@@ -141,16 +159,13 @@ class HealthChecker:
         adapter = self._get_adapter()
         store = SnapshotStore(self.snapshot_path) if self.snapshot_path else None
         refs = self._retry(lambda: adapter.list_tables(catalog, schema))
-        selected = refs[: self.config.max_tables]
+        reasons = [_skip_reason(ref) for ref in refs]
+        # Views and other formats cost no query, so they do not use up max_tables.
+        candidates = [ref for ref, reason in zip(refs, reasons) if reason is None]
+        selected = candidates[: self.config.max_tables]
 
         def one(ref: TableRef):
             display = f"{catalog}.{schema}.{ref.name}"
-            kind = ref.table_type.upper()
-            source = (ref.data_source_format or "").upper()
-            if kind.endswith("VIEW"):
-                return None, {"table": display, "reason": f"object is a {kind.lower()}"}
-            if source and source != "DELTA" and not source.startswith("UNKNOWN"):
-                return None, {"table": display, "reason": f"format is {source}, not Delta"}
             try:
                 return self._inspect(adapter, [catalog, schema, ref.name], display, now), None
             except _NotDelta as exc:
@@ -165,7 +180,9 @@ class HealthChecker:
             results = [one(ref) for ref in selected]
 
         reports = [r for r, _ in results if r is not None]
-        skipped = [s for _, s in results if s is not None]
+        skipped = [{"table": f"{catalog}.{schema}.{ref.name}", "reason": reason}
+                   for ref, reason in zip(refs, reasons) if reason is not None]
+        skipped += [s for _, s in results if s is not None]
         if store:
             for report in reports:
                 store.compare_and_add(report, self.config.thresholds, now)
@@ -174,7 +191,7 @@ class HealthChecker:
             target=target, execution_mode=adapter.mode,
             tables_scanned=sum(r.status != "ERROR" for r in reports),
             tables_skipped=len(skipped), tables=reports, skipped=skipped,
-            tables_discovered=len(refs), tables_truncated=len(refs) - len(selected),
+            tables_discovered=len(refs), tables_truncated=len(candidates) - len(selected),
             duration_seconds=round(time.monotonic() - started, 2),
             generated_at=now.isoformat())
 
@@ -182,8 +199,11 @@ class HealthChecker:
         parts = parse(full_name, 3)
         now = datetime.now(timezone.utc)
         store = SnapshotStore(self.snapshot_path) if self.snapshot_path else None
+        adapter = self._get_adapter()
         try:
-            report = self._inspect(self._get_adapter(), parts, full_name, now)
+            report = self._inspect(adapter, parts, full_name, now)
+            if report.status == "ERROR":
+                self._raise_if_view(adapter, parts)
         except _NotDelta as exc:
             return TableReport(full_name=full_name, status="SKIPPED", error=str(exc),
                                error_kind="unsupported")
@@ -191,6 +211,16 @@ class HealthChecker:
             store.compare_and_add(report, self.config.thresholds, now)
             store.save()
         return report
+
+    def _raise_if_view(self, adapter: Adapter, parts: list) -> None:
+        """A schema scan knows object types up front; for one table, ask only after a failure."""
+        try:
+            kind = adapter.object_type(*parts)
+        except Exception:  # best effort, for example hive_metastore
+            return
+        reason = _skip_reason(TableRef(parts[-1], kind))
+        if reason:
+            raise _NotDelta(reason)
 
     def close(self) -> None:
         if self._owns_adapter and self._adapter is not None:

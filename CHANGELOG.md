@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.0
+### Added
+- Suggested SQL appears in command line, HTML and JSON reports, not only in `diagnose()`.
+### Changed
+- `history_limit` is 1000 by default instead of 100, so VACUUM can be judged on busier tables.
+- A table is `PARTIAL` when its VACUUM retention setting cannot be read.
+- Views and non-Delta objects no longer count towards `max_tables`.
+### Fixed
+- `diagnose()` on a view returns SKIPPED instead of ERROR.
+- An invented finding code in an AI answer drops that cause instead of the whole answer.
+- Single-table reports show the real mode and count skipped objects.
+
 ## 1.1.1
 ### Fixed
 - The command line marked every table as ERROR when PyArrow was not installed, because the SQL

@@ -40,7 +40,7 @@ class Thresholds:
 class Config:
     thresholds: Thresholds = field(default_factory=Thresholds)
     max_tables: int = 500
-    history_limit: int = 100
+    history_limit: int = 1000  # commits read per table; covers 7 days at ~140 commits a day
     max_workers: int = 1  # 1 disables concurrency; only used in Spark mode
     retries: int = 2
     backoff_seconds: float = 1.0

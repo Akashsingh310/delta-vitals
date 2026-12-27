@@ -28,6 +28,9 @@ def render(report) -> str:
             out += [f"      {label}: {value}" for label, value in
                     (("Investigate", f.investigate), ("Risk", f.risk), ("Caveat", f.caveats))
                     if value]
+        for item in table.suggested_sql:
+            out += ["  Suggested SQL (not executed):", f"      {_clean(item['sql'])}",
+                    f"      Note: {item['note']}"]
         if table.unavailable:
             out.append("  Unavailable: " + "; ".join(_clean(u) for u in table.unavailable))
     for item in report.skipped:
