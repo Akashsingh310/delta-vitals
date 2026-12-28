@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.1
+No changes to the Python code or health checks.
+### Added
+- Documentation site at https://akashsingh310.github.io/delta-vitals/, with a guide to finding small
+  files in a Delta table.
+- Google Search Console verification file for the documentation site.
+### Changed
+- Clearer PyPI description and keywords, with links to the documentation.
+### Fixed
+- The report image in the README links to the image file, so it can show on PyPI.
+
 ## 1.2.0
 ### Added
 - Suggested SQL appears in command line, HTML and JSON reports, not only in `diagnose()`.
