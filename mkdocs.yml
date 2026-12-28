@@ -1,0 +1,21 @@
+site_name: delta-vitals
+site_url: https://akashsingh310.github.io/delta-vitals/
+site_description: Free, read-only Delta Lake health checks for Databricks. Find small files, VACUUM, OPTIMIZE and clustering issues.
+repo_url: https://github.com/Akashsingh310/delta-vitals
+theme:
+  name: material
+markdown_extensions:
+  - admonition
+  - pymdownx.highlight
+  - pymdownx.superfences
+nav:
+  - Home: index.md
+  - Guides:
+      - Find small files: guides/find-small-files-delta-table.md
+  - Health checks: checks.md
+  - Authentication: auth.md
+  - Permissions: permissions.md
+  - Security: security.md
+  - Compatibility: compatibility.md
+  - Troubleshooting: troubleshooting.md
+  - Architecture: architecture.md

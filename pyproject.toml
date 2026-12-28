@@ -5,13 +5,16 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "delta-vitals"
 dynamic = ["version"]
-description = "Read-only Delta Lake health diagnostics for Databricks workspaces"
+description = "Delta Lake health checks for Databricks: find small files, OPTIMIZE, VACUUM and clustering issues"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
 authors = [{ name = "Akashsingh310" }]
 dependencies = []
-keywords = ["databricks", "delta-lake", "diagnostics"]
+keywords = [
+    "databricks", "delta-lake", "delta-table", "health-check", "small-files", "optimize",
+    "vacuum", "liquid-clustering", "z-order", "pyspark", "lakehouse", "data-engineering",
+]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Programming Language :: Python :: 3",
@@ -26,6 +29,8 @@ classifiers = [
 ]
 
 [project.urls]
+Homepage = "https://akashsingh310.github.io/delta-vitals/"
+Documentation = "https://akashsingh310.github.io/delta-vitals/"
 Repository = "https://github.com/Akashsingh310/delta-vitals"
 Changelog = "https://github.com/Akashsingh310/delta-vitals/blob/main/CHANGELOG.md"
 
