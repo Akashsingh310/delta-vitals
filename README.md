@@ -1,4 +1,4 @@
-# delta-vitals
+# delta-vitals: Delta Lake health checks for Databricks
  
 [![PyPI](https://img.shields.io/pypi/v/delta-vitals)](https://pypi.org/project/delta-vitals/)
 [![Python](https://img.shields.io/pypi/pyversions/delta-vitals)](https://pypi.org/project/delta-vitals/)
@@ -18,9 +18,9 @@ It scans one table or a whole schema and looks at:
 Findings include the numbers they are based on. Reports also include suggested SQL, which you can
 review and run yourself. delta-vitals never changes your tables.
  
-![HTML health report for a demo table](https://github.com/Akashsingh310/delta-vitals/blob/dev/docs/images/report.png)
+![delta-vitals health report for a Databricks Delta table](https://raw.githubusercontent.com/Akashsingh310/delta-vitals/main/docs/images/report.png)
  
-New here? Read the [introduction on Medium](https://medium.com/@akash22675/i-built-delta-vitals-an-open-source-health-checker-for-delta-lake-tables-in-databricks-1635ca1e91b9).
+New here? Read [how to check Delta table health in Databricks](https://medium.com/databrickscommunity/i-built-delta-vitals-an-open-source-health-checker-for-delta-lake-tables-in-databricks-1635ca1e91b9), or see the [documentation](https://akashsingh310.github.io/delta-vitals/).
  
 ## Installation
  
